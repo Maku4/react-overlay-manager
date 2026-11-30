@@ -1,5 +1,17 @@
 # @react-overlay-manager/core
 
+## 0.7.0
+
+### Minor Changes
+
+- 2cdbc37: Added component-level `open()` defaults on `defineOverlay()` and `<StayVisibleOverlays />` for hosting `stayVisibleWhenCovered` overlays inside covering modal dialogs without remounting them.
+
+  - **`defineOverlay(component, defaults?)`** now accepts an optional `OverlayDefaultOptions` object with any manager `open()` option except `id` (`exitDuration`, `portalTarget`, `stackingBehavior`, `stayVisibleWhenCovered`, `containerPointerEvents`). Precedence is `open()` > `defineOverlay()` > manager defaults (`undefined` counts as omitted; `null` and `false` are values). Defaults apply whether the component is opened by registry key or directly, and are keyed by the component returned from `defineOverlay()`.
+  - **`<StayVisibleOverlays />`** (with `StayVisibleOverlaysProps`) moves the manager's stay-visible container into a host overlay while it is active, so `stayVisibleWhenCovered: true` overlays paint inside the host's stacking context without remounting and with focus preserved (`moveBefore` where available, otherwise restored after `appendChild`). Inside a managed overlay it uses that overlay's manager and hosts only while the host is visible and not closing; outside a managed overlay, pass `manager` and optionally `active`. Several hosts may render it: the latest activated wins, and release falls back to the previous connected host or the manager's default portal target. Nothing is created on the server; the container is created lazily on the client on the first stay-visible `open()`.
+  - **`STAY_VISIBLE_OVERLAYS_ATTRIBUTE`** (`'data-stay-visible-overlays'`) is exported so apps can recognize events coming from hosted overlays (for example via ``target.closest(`[${STAY_VISIBLE_OVERLAYS_ATTRIBUTE}]`)``).
+
+  **Behaviour change from 0.6.0:** `stayVisibleWhenCovered: true` now defaults `containerPointerEvents` to `'none'` (previously `'auto'`) and renders the overlay into the manager's stay-visible container unless an explicit `portalTarget` (including `null`) is given. If your app used `stayVisibleWhenCovered: true` without setting `containerPointerEvents`, set `pointer-events: auto` on the overlay's interactive elements so clicks continue to work, or pass `containerPointerEvents: 'auto'` to keep the previous blocking container. Pass an explicit `portalTarget` to opt out of the stay-visible container.
+
 ## 0.6.0
 
 ### Minor Changes
