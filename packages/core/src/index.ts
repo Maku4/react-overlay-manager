@@ -10,6 +10,11 @@ export { useOverlayStore } from './hooks/useOverlayStore';
 // Component definition helper
 export { defineOverlay } from './defineOverlay';
 
+// Where stay-visible overlays render while a later overlay covers them
+export { StayVisibleOverlays } from './stayVisible/StayVisibleOverlays';
+export type { StayVisibleOverlaysProps } from './stayVisible/StayVisibleOverlays';
+export { STAY_VISIBLE_OVERLAYS_ATTRIBUTE } from './stayVisible/container';
+
 // Internal exports (for DevTools or advanced usage)
 export type { ManagerEvent } from './manager/events.types';
 export { OverlayManagerCore } from './manager/OverlayManagerCore';
@@ -30,6 +35,7 @@ export type {
   // Props/result helpers
   OpenOptions,
   OverlayComponent,
+  OverlayDefaultOptions,
   // Core public types
   OverlayId,
   OverlayInstance,

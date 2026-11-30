@@ -123,38 +123,67 @@ type Prettify<T> = {
 } & {};
 
 /**
+ * The manager options accepted by `manager.open()` next to the component's
+ * own props.
+ */
+interface ManagerOpenOptions {
+  id?: OverlayId;
+  exitDuration?: number | null;
+  /**
+   * Custom portal target for this specific overlay. Overrides the manager's
+   * default. Passing it, including `null`, also keeps a
+   * `stayVisibleWhenCovered` overlay out of the stay-visible container, so it
+   * stays in this element and never moves into `<StayVisibleOverlays />`.
+   */
+  portalTarget?: HTMLElement | null;
+  /** Overrides the global stacking behavior for this specific overlay. */
+  stackingBehavior?: StackingBehavior;
+  /**
+   * Keeps this overlay visible when a later overlay opens with
+   * `'hide-previous'`. That overlay hides the nearest overlay below it that
+   * is not closing and was not opened with this option, or nothing. `hide()`,
+   * `close()` and `closeAll()` still apply.
+   *
+   * Unless overridden, `true` also:
+   * - sets `containerPointerEvents` to `'none'`;
+   * - renders the overlay into the manager's stay-visible container instead
+   *   of the default portal target. That container moves into the latest
+   *   active `<StayVisibleOverlays />`, so the overlay paints inside a later
+   *   modal dialog without remounting. Pass `portalTarget` to opt out.
+   *
+   * The choice of portal target is fixed when the overlay opens.
+   * @default false
+   */
+  stayVisibleWhenCovered?: boolean;
+  /**
+   * `pointer-events` of the full-viewport container the manager renders
+   * around this overlay while it is visible. With `'none'` the page under
+   * the container stays clickable, and the overlay opts its own interactive
+   * elements back in with `pointer-events: auto`.
+   * @default 'none' with `stayVisibleWhenCovered: true`, otherwise 'auto'
+   */
+  containerPointerEvents?: ContainerPointerEvents;
+}
+
+/**
  * Defines the options for the `manager.open()` method by merging component props
  * with manager-specific options. The optionality of this entire argument is
  * determined by the `open()` method signature itself.
  *
  * @template P The component's props type (`ComponentProps<T>`).
  */
-export type OpenOptions<P> = Prettify<
-  P & {
-    id?: OverlayId;
-    exitDuration?: number | null;
-    /** Custom portal target for this specific overlay. Overrides the manager's default. */
-    portalTarget?: HTMLElement | null;
-    /** Overrides the global stacking behavior for this specific overlay. */
-    stackingBehavior?: StackingBehavior;
-    /**
-     * Keeps this overlay visible when a later overlay opens with
-     * `'hide-previous'`. That overlay hides the nearest overlay below it that
-     * is not closing and was not opened with this option, or nothing. `hide()`, `close()` and
-     * `closeAll()` still apply.
-     * @default false
-     */
-    stayVisibleWhenCovered?: boolean;
-    /**
-     * `pointer-events` of the full-viewport container the manager renders
-     * around this overlay while it is visible. With `'none'` the page under
-     * the container stays clickable, and the overlay opts its own interactive
-     * elements back in with `pointer-events: auto`.
-     * @default 'auto'
-     */
-    containerPointerEvents?: ContainerPointerEvents;
-  }
->;
+export type OpenOptions<P> = Prettify<P & ManagerOpenOptions>;
+
+/**
+ * Default open options of one overlay component, passed as the second
+ * argument of `defineOverlay()`: every manager option of `open()` except
+ * `id`.
+ *
+ * `open()` options win over these defaults, and these defaults win over the
+ * manager's defaults. An option set to `undefined` counts as omitted; `null`
+ * and `false` are values.
+ */
+export type OverlayDefaultOptions = Prettify<Omit<ManagerOpenOptions, 'id'>>;
 
 /**
  * `pointer-events` value for the container of a visible overlay.

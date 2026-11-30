@@ -11,6 +11,10 @@ import type {
   ZIndexStrategy,
 } from '../types';
 import { OverlayItem } from './OverlayItem';
+import {
+  parkStayVisibleContainer,
+  settleStayVisibleContainer,
+} from '../stayVisible/container';
 
 const DEFAULT_Z_INDEX_BASE = 100 as const;
 
@@ -39,6 +43,9 @@ export interface OverlayManagerProps<TRegistry extends OverlayRegistry> {
   defaultExitDuration?: number | null;
   /**
    * Global portal target for all overlays. Can be overridden per `open()` call.
+   * `stayVisibleWhenCovered` overlays render into the manager's stay-visible
+   * container instead, which sits here while no `<StayVisibleOverlays />`
+   * hosts it.
    * @default document.body
    */
   portalTarget?: HTMLElement | null;
@@ -94,6 +101,11 @@ export function OverlayManager<TRegistry extends OverlayRegistry>({
     }
     manager.stackingBehavior = stackingBehavior ?? 'hide-previous';
   }, [manager, defaultExitDuration, portalTarget, stackingBehavior]);
+
+  useEffect(() => {
+    settleStayVisibleContainer(manager);
+    return () => parkStayVisibleContainer(manager);
+  }, [manager]);
 
   const overlayStack = useOverlayStore(manager, (state) => state.overlayStack);
   // With 'visible', a hidden overlay takes no z-index step and a closing one

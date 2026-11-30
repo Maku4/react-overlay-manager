@@ -13,6 +13,11 @@ import type {
   ResolveComponent,
   StackingBehavior,
 } from '../types';
+import { getOverlayDefaults } from '../overlayDefaults';
+import {
+  getStayVisibleContainer,
+  settleStayVisibleContainer,
+} from '../stayVisible/container';
 import { OverlayAlreadyOpenError, OverlayNotFoundError } from '../utils/errors';
 import type { ManagerEvent } from './events.types';
 
@@ -60,6 +65,30 @@ export function getOverlayRenderKey(
   return lifecyclesByManager.get(manager)?.get(id)?.renderKey ?? id;
 }
 
+const MANAGER_OPTION_KEYS = [
+  'exitDuration',
+  'portalTarget',
+  'stackingBehavior',
+  'stayVisibleWhenCovered',
+  'containerPointerEvents',
+] as const;
+
+/** Fills options omitted (or `undefined`) in `open()` from `defineOverlay()`. */
+function withComponentDefaults(
+  component: unknown,
+  options: OpenOptions<any> | undefined
+): OpenOptions<any> | undefined {
+  const defaults = getOverlayDefaults(component);
+  if (!defaults) return options;
+  const merged: Record<string, unknown> = { ...options };
+  for (const key of MANAGER_OPTION_KEYS) {
+    if (merged[key] === undefined && defaults[key] !== undefined) {
+      merged[key] = defaults[key];
+    }
+  }
+  return merged as OpenOptions<any>;
+}
+
 /**
  * The internal, type-safe overlay manager implementation.
  * @internal
@@ -90,13 +119,25 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
    */
   public stackingBehavior: StackingBehavior = 'hide-previous';
 
+  private portalTargetDefault: HTMLElement | null =
+    typeof document !== 'undefined' ? document.body : null;
+
   /**
    * Default portal target for all overlays. Safely initialized
    * to `document.body` on the client. Can be overridden by the
    * <OverlayManager portalTarget={...}/> component or per `open()` call.
+   * The stay-visible container returns here (or to `document.body` when this
+   * is `null`) while no `<StayVisibleOverlays />` holds it.
    */
-  public defaultPortalTarget: HTMLElement | null =
-    typeof document !== 'undefined' ? document.body : null;
+  public get defaultPortalTarget(): HTMLElement | null {
+    return this.portalTargetDefault;
+  }
+
+  public set defaultPortalTarget(target: HTMLElement | null) {
+    if (target === this.portalTargetDefault) return;
+    this.portalTargetDefault = target;
+    settleStayVisibleContainer(this);
+  }
 
   public readonly registry: TRegistry;
   constructor(registry: TRegistry) {
@@ -134,7 +175,9 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
    * @param keyOrComponent The key of the registered overlay or the component function itself.
    * @param options The props for the component, plus the optional manager options
    * `id`, `exitDuration`, `portalTarget`, `stackingBehavior`,
-   * `stayVisibleWhenCovered` and `containerPointerEvents`.
+   * `stayVisibleWhenCovered` and `containerPointerEvents`. Omitted manager
+   * options fall back to the component's `defineOverlay()` defaults, then to
+   * the manager's defaults.
    * @returns A promise with an `id` property. It resolves with the value passed to
    * `close(result)`, or `undefined` when the overlay closes without a result.
    */
@@ -180,13 +223,13 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
       const component = this.registry[key] as TRegistry[keyof TRegistry];
       return this._createAndAddInstance(
         component as OverlayComponent<any, any>,
-        options,
+        withComponentDefaults(component, options),
         key
       ) as any;
     }
     return this._createAndAddInstance(
       keyOrComponent as OverlayComponent<any, any>,
-      options
+      withComponentDefaults(keyOrComponent, options)
     ) as any;
   }
 
@@ -360,10 +403,20 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
     const previousOverlayId =
       behavior === 'hide-previous' ? this.findCoverTarget() : null;
 
-    const portalTarget =
-      options?.portalTarget === null
-        ? null
-        : (options?.portalTarget ?? this.defaultPortalTarget);
+    const stayVisibleWhenCovered = options?.stayVisibleWhenCovered === true;
+    let portalTarget: HTMLElement | null;
+    if (options?.portalTarget !== undefined) {
+      portalTarget = options.portalTarget;
+    } else if (stayVisibleWhenCovered) {
+      portalTarget = getStayVisibleContainer(this)?.element ?? null;
+    } else {
+      portalTarget = this.defaultPortalTarget;
+    }
+    const containerPointerEvents =
+      options?.containerPointerEvents === 'none' ||
+      (options?.containerPointerEvents === undefined && stayVisibleWhenCovered)
+        ? 'none'
+        : 'auto';
 
     let resolveFn!: (result: R) => void;
     const promise = new Promise<R>((resolve) => {
@@ -394,9 +447,8 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
       isClosing: false,
       portalTarget,
       stackingBehavior: behavior,
-      stayVisibleWhenCovered: options?.stayVisibleWhenCovered === true,
-      containerPointerEvents:
-        options?.containerPointerEvents === 'none' ? 'none' : 'auto',
+      stayVisibleWhenCovered,
+      containerPointerEvents,
       manager: this,
       hide: () => {
         if (!isCurrent()) return;

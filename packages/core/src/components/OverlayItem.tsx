@@ -1,8 +1,19 @@
 'use client';
-import { createElement, CSSProperties, useMemo, memo } from 'react';
+import {
+  createElement,
+  CSSProperties,
+  useMemo,
+  memo,
+  type SyntheticEvent,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { useOverlayStore } from '../hooks/useOverlayStore';
 import type { OverlayManagerCore } from '../manager/OverlayManagerCore';
+import { comesFromHostedOverlay } from '../stayVisible/container';
+import {
+  OverlayHostContext,
+  type OverlayHostState,
+} from '../stayVisible/hostContext';
 import type { OverlayId, OverlayRegistry } from '../types';
 
 function OverlayItemComponent<TRegistry extends OverlayRegistry>({
@@ -40,12 +51,27 @@ function OverlayItemComponent<TRegistry extends OverlayRegistry>({
     return createElement(Component, componentProps);
   }, [instance, id]);
 
+  const visible = instance?.visible ?? false;
+  const isClosing = instance?.isClosing ?? false;
+  const hostState = useMemo<OverlayHostState>(
+    () => ({ manager, visible, isClosing }),
+    [manager, visible, isClosing]
+  );
+
   if (!instance || !instance.portalTarget) {
     return null;
   }
 
-  const { visible, isClosing, onExitComplete, containerPointerEvents } =
-    instance;
+  const { onExitComplete, containerPointerEvents } = instance;
+
+  // React also dispatches an event from a hosted stay-visible overlay along
+  // the host's tree, so such events must not end this overlay's exit.
+  const handleExitEnd = (event: SyntheticEvent<HTMLDivElement>) => {
+    if (!visible && isClosing) {
+      if (comesFromHostedOverlay(event.target, event.currentTarget)) return;
+      onExitComplete();
+    }
+  };
 
   const containerStyle: CSSProperties = {
     position: 'fixed',
@@ -61,14 +87,12 @@ function OverlayItemComponent<TRegistry extends OverlayRegistry>({
     <div
       style={containerStyle}
       aria-hidden={!visible}
-      onTransitionEnd={() =>
-        !visible && isClosing ? onExitComplete() : undefined
-      }
-      onAnimationEnd={() =>
-        !visible && isClosing ? onExitComplete() : undefined
-      }
+      onTransitionEnd={handleExitEnd}
+      onAnimationEnd={handleExitEnd}
     >
-      {overlayContent}
+      <OverlayHostContext.Provider value={hostState}>
+        {overlayContent}
+      </OverlayHostContext.Provider>
     </div>
   );
 
