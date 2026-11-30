@@ -52,7 +52,7 @@ describe('OverlayManager - props integration', () => {
     let third!: { id: OverlayId };
     await act(async () => {
       overlays.open('dlg', { label: 'list' });
-      overlays.open('dlg', { label: 'panel', keepVisible: true });
+      overlays.open('dlg', { label: 'panel', stayVisibleWhenCovered: true });
       third = overlays.open('dlg', { label: 'form' });
     });
 

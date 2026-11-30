@@ -83,7 +83,7 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
   /**
    * Global stacking behavior.
    * - 'hide-previous': opening a new overlay hides the nearest overlay below it
-   *   that is not closing and not opened with `keepVisible`. That overlay is
+   *   that is not closing and not opened with `stayVisibleWhenCovered`. That overlay is
    *   shown again once nothing above it hides it any more.
    * - 'stack': overlays remain visible.
    * @default 'hide-previous'
@@ -392,7 +392,7 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
       isClosing: false,
       portalTarget,
       stackingBehavior: behavior,
-      keepVisible: options?.keepVisible === true,
+      stayVisibleWhenCovered: options?.stayVisibleWhenCovered === true,
       containerPointerEvents:
         options?.containerPointerEvents === 'none' ? 'none' : 'auto',
       manager: this,
@@ -540,14 +540,14 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
 
   /**
    * The overlay a new 'hide-previous' overlay hides: the nearest one that is
-   * not closing and was not opened with `keepVisible`.
+   * not closing and was not opened with `stayVisibleWhenCovered`.
    */
   private findCoverTarget(): OverlayId | null {
     const stack = this.state.overlayStack;
     for (let i = stack.length - 1; i >= 0; i--) {
       const id = stack[i];
       const instance = this.state.instances.get(id);
-      if (!instance || instance.isClosing || instance.keepVisible) {
+      if (!instance || instance.isClosing || instance.stayVisibleWhenCovered) {
         continue;
       }
       return id;
@@ -613,7 +613,8 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
     delete (rest as { exitDuration?: number | null }).exitDuration;
     delete (rest as { portalTarget?: Element | null }).portalTarget;
     delete (rest as { stackingBehavior?: StackingBehavior }).stackingBehavior;
-    delete (rest as { keepVisible?: boolean }).keepVisible;
+    delete (rest as { stayVisibleWhenCovered?: boolean })
+      .stayVisibleWhenCovered;
     delete (rest as { containerPointerEvents?: string }).containerPointerEvents;
     return rest as P;
   }

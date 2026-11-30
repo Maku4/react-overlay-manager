@@ -32,7 +32,7 @@ export interface OverlayManagerProps<TRegistry extends OverlayRegistry> {
    * Defines the global stacking behavior when a new overlay is opened.
    * - `stack`: New overlays are rendered on top, previous ones remain visible.
    * - `hide-previous`: A new overlay hides the nearest overlay below it that
-   *   is not closing and was not opened with `keepVisible`.
+   *   is not closing and was not opened with `stayVisibleWhenCovered`.
    * @default 'hide-previous'
    */
   stackingBehavior?: StackingBehavior;

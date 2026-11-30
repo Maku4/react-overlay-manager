@@ -11,7 +11,7 @@ const Dummy: OverlayComponent<{ label?: string }, void> = defineOverlay<
   void
 >(() => React.createElement('div'));
 
-describe('OverlayManagerCore - keepVisible', () => {
+describe('OverlayManagerCore - stayVisibleWhenCovered', () => {
   let manager: OverlayManagerCore<{ dummy: typeof Dummy }>;
   const open = (options?: Parameters<typeof manager.open<'dummy'>>[1]) =>
     manager.open('dummy', options).id;
@@ -24,17 +24,19 @@ describe('OverlayManagerCore - keepVisible', () => {
   });
 
   it('is exposed on the instance and not passed to the component', () => {
-    const kept = open({ keepVisible: true, label: 'panel' });
+    const kept = open({ stayVisibleWhenCovered: true, label: 'panel' });
     const plain = open({ stackingBehavior: 'stack' });
 
-    expect(manager.getInstance(kept)!.keepVisible).toBe(true);
-    expect(manager.getInstance(plain)!.keepVisible).toBe(false);
-    expect(manager.getInstance(kept)!.props).not.toHaveProperty('keepVisible');
+    expect(manager.getInstance(kept)!.stayVisibleWhenCovered).toBe(true);
+    expect(manager.getInstance(plain)!.stayVisibleWhenCovered).toBe(false);
+    expect(manager.getInstance(kept)!.props).not.toHaveProperty(
+      'stayVisibleWhenCovered'
+    );
     expect(manager.getInstance(kept)!.props).toHaveProperty('label', 'panel');
   });
 
   it('stays visible when a later default overlay opens above it', () => {
-    const panel = open({ keepVisible: true });
+    const panel = open({ stayVisibleWhenCovered: true });
     const dialog = open();
 
     expect(visible(panel)).toBe(true);
@@ -46,7 +48,10 @@ describe('OverlayManagerCore - keepVisible', () => {
 
   it('lets the later overlay hide the nearest overlay below the kept one', () => {
     const base = open();
-    const panel = open({ keepVisible: true, stackingBehavior: 'stack' });
+    const panel = open({
+      stayVisibleWhenCovered: true,
+      stackingBehavior: 'stack',
+    });
     const dialog = open();
 
     expect(visible(base)).toBe(false);
@@ -60,8 +65,14 @@ describe('OverlayManagerCore - keepVisible', () => {
 
   it('skips every kept overlay when choosing what to hide', () => {
     const base = open();
-    const first = open({ keepVisible: true, stackingBehavior: 'stack' });
-    const second = open({ keepVisible: true, stackingBehavior: 'stack' });
+    const first = open({
+      stayVisibleWhenCovered: true,
+      stackingBehavior: 'stack',
+    });
+    const second = open({
+      stayVisibleWhenCovered: true,
+      stackingBehavior: 'stack',
+    });
     const dialog = open();
 
     expect(visible(base)).toBe(false);
@@ -75,8 +86,8 @@ describe('OverlayManagerCore - keepVisible', () => {
   });
 
   it('hides nothing when only kept overlays are below', () => {
-    const first = open({ keepVisible: true });
-    const second = open({ keepVisible: true });
+    const first = open({ stayVisibleWhenCovered: true });
+    const second = open({ stayVisibleWhenCovered: true });
     const dialog = open();
 
     expect(visible(first)).toBe(true);
@@ -86,7 +97,10 @@ describe('OverlayManagerCore - keepVisible', () => {
 
   it('leaves kept overlays alone when a later overlay opens with stack', () => {
     const base = open();
-    const panel = open({ keepVisible: true, stackingBehavior: 'stack' });
+    const panel = open({
+      stayVisibleWhenCovered: true,
+      stackingBehavior: 'stack',
+    });
     const toast = open({ stackingBehavior: 'stack' });
 
     expect(visible(base)).toBe(true);
@@ -96,7 +110,7 @@ describe('OverlayManagerCore - keepVisible', () => {
 
   it('applies its own stacking behavior to the overlay below it', () => {
     const base = open();
-    const panel = open({ keepVisible: true });
+    const panel = open({ stayVisibleWhenCovered: true });
     expect(visible(base)).toBe(false);
 
     // The dialog skips the panel and also hides the base
@@ -111,7 +125,7 @@ describe('OverlayManagerCore - keepVisible', () => {
   });
 
   it('can still be hidden and shown explicitly', () => {
-    const panel = open({ keepVisible: true });
+    const panel = open({ stayVisibleWhenCovered: true });
     const dialog = open();
 
     manager.hide(panel);
@@ -125,7 +139,7 @@ describe('OverlayManagerCore - keepVisible', () => {
   });
 
   it('is closed by closeAll', async () => {
-    const panel = manager.open('dummy', { keepVisible: true });
+    const panel = manager.open('dummy', { stayVisibleWhenCovered: true });
     const dialog = manager.open('dummy');
 
     manager.closeAll();
@@ -137,11 +151,11 @@ describe('OverlayManagerCore - keepVisible', () => {
   it('applies to a reused ID only for the generation opened with it', () => {
     manager.defaultExitDuration = null;
     const id = 'panel' as OverlayId;
-    open({ id, keepVisible: true });
+    open({ id, stayVisibleWhenCovered: true });
     close(id);
 
     open({ id });
-    expect(manager.getInstance(id)!.keepVisible).toBe(false);
+    expect(manager.getInstance(id)!.stayVisibleWhenCovered).toBe(false);
     open();
     expect(visible(id)).toBe(false);
   });

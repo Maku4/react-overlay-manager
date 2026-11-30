@@ -73,22 +73,27 @@ describe('OverlayDetails behavior', () => {
     expect(overlays.getInstance(id)!.visible).toBe(true);
   });
 
-  it('shows whether the overlay was opened with keepVisible', async () => {
+  it('shows whether the overlay was opened with stayVisibleWhenCovered', async () => {
     const overlays = createOverlayManager({ dlg: Dlg });
-    const kept = overlays.open('dlg', { label: 'K', keepVisible: true });
+    const kept = overlays.open('dlg', {
+      label: 'K',
+      stayVisibleWhenCovered: true,
+    });
     const plain = overlays.open('dlg', { label: 'P' });
 
     const { rerender } = render(
       <OverlayDetails manager={overlays} instanceId={kept.id} />
     );
-    expect(await screen.findByText('Keep visible:')).toBeInTheDocument();
-    expect(screen.getByText('Keep visible:').nextSibling).toHaveTextContent(
-      'true'
-    );
+    expect(
+      await screen.findByText('Stays visible when covered:')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Stays visible when covered:').nextSibling
+    ).toHaveTextContent('true');
 
     rerender(<OverlayDetails manager={overlays} instanceId={plain.id} />);
-    expect(screen.getByText('Keep visible:').nextSibling).toHaveTextContent(
-      'false'
-    );
+    expect(
+      screen.getByText('Stays visible when covered:').nextSibling
+    ).toHaveTextContent('false');
   });
 });

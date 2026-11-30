@@ -138,10 +138,10 @@ export function OverlayDetails<TRegistry extends OverlayRegistry>({
             </span>
           </div>
           <div style={{ marginTop: '6px' }}>
-            <strong>Keep visible:</strong>
+            <strong>Stays visible when covered:</strong>
             <span style={{ marginLeft: '6px', fontWeight: 700 }}>
               {/* Older core versions do not set this field */}
-              {String(instance.keepVisible === true)}
+              {String(instance.stayVisibleWhenCovered === true)}
             </span>
           </div>
         </div>

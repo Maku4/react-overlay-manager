@@ -143,7 +143,7 @@ export type OpenOptions<P> = Prettify<
      * `closeAll()` still apply.
      * @default false
      */
-    keepVisible?: boolean;
+    stayVisibleWhenCovered?: boolean;
     /**
      * `pointer-events` of the full-viewport container the manager renders
      * around this overlay while it is visible. With `'none'` the page under
@@ -195,7 +195,7 @@ export interface OverlayInstance<
   /** The stacking behavior used for this specific overlay instance. */
   stackingBehavior: StackingBehavior;
   /** Whether a later `'hide-previous'` overlay leaves this one visible. */
-  keepVisible: boolean;
+  stayVisibleWhenCovered: boolean;
   /** `pointer-events` of the overlay's container while it is visible. */
   containerPointerEvents: ContainerPointerEvents;
   manager: OverlayManagerCore<TRegistry>;
