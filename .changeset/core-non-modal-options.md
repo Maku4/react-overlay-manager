@@ -8,3 +8,8 @@ Two new `open()` options for non-modal overlays:
 - `containerPointerEvents: 'none'` lets clicks pass through the full-viewport container the manager renders around a visible overlay. The overlay sets `pointer-events: auto` on its own interactive element. The default `'auto'` keeps the current behavior.
 
 Both values are available on the overlay instance, and `ContainerPointerEvents` is exported. `keepVisible` and `containerPointerEvents` are now reserved option names, so an overlay component prop with either name is no longer passed to the component.
+
+Migration:
+
+- If one of your overlay components has a prop named `keepVisible` or `containerPointerEvents`, rename it. The call still type-checks when the types match, but the value no longer reaches the component.
+- `OverlayInstance` has two new required fields, `keepVisible` and `containerPointerEvents`. Add them to hand-written instance objects such as typed test fixtures and mocks.

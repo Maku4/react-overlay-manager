@@ -415,6 +415,11 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
         const previousOverlayIdToShow =
           covered !== null && this.shouldReveal(covered) ? covered : null;
 
+        const shownLifecycle =
+          previousOverlayIdToShow !== null
+            ? this.lifecycles.get(previousOverlayIdToShow)
+            : undefined;
+
         // Update visibility states atomically (hide current, show previous if needed)
         const nextInstances = new Map(this.state.instances);
         const instanceToClose = nextInstances.get(runtimeId);
@@ -443,7 +448,12 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
         // generation exists, this close must not emit or remove anything else.
         this.notifyListeners({ type: 'HIDE', id: runtimeId });
         if (!isCurrent()) return;
-        if (previousOverlayIdToShow !== null) {
+        // The HIDE listener may have covered, hidden or replaced that overlay.
+        if (
+          previousOverlayIdToShow !== null &&
+          this.lifecycles.get(previousOverlayIdToShow) === shownLifecycle &&
+          this.state.instances.get(previousOverlayIdToShow)?.visible
+        ) {
           this.notifyListeners({ type: 'SHOW', id: previousOverlayIdToShow });
           if (!isCurrent()) return;
         }
@@ -475,8 +485,10 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
         }
       },
       onExitComplete: () => {
+        // A hidden overlay also plays its exit animation, so an animation
+        // library can call this for an overlay that is covered, not closed.
+        if (!isCurrent() || !lifecycle.closed) return;
         // remove() also clears a pending exit timeout
-        if (!isCurrent()) return;
         this.remove(runtimeId);
       },
     };
@@ -498,8 +510,19 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
     const nextStack = [...this.state.overlayStack, runtimeId];
     this.state = { instances: nextInstances, overlayStack: nextStack };
 
+    const hiddenLifecycle =
+      previousOverlayId !== null
+        ? this.lifecycles.get(previousOverlayId)
+        : undefined;
+
     this.notifyListeners({ type: 'OPEN', id: runtimeId, key, component });
-    if (previousOverlayId !== null) {
+    // The OPEN listener may have shown, closed or replaced that overlay.
+    if (
+      previousOverlayId !== null &&
+      this.lifecycles.get(previousOverlayId) === hiddenLifecycle &&
+      !hiddenLifecycle?.closed &&
+      this.state.instances.get(previousOverlayId)?.visible === false
+    ) {
       this.notifyListeners({ type: 'HIDE', id: previousOverlayId });
     }
 

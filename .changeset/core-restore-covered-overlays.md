@@ -9,3 +9,7 @@ The manager now remembers which overlay each `'hide-previous'` open hid. When an
 `show()` and `hide()` now do nothing for an overlay that is closing. Before, `show()` made it visible again and both cleared `isClosing`, which could keep the overlay from being removed after its exit animation.
 
 `closeAll()` closes the overlays that are open when it is called, from the bottom up, and no longer shows covered overlays for a moment while it runs.
+
+`onExitComplete()` now does nothing until the overlay is closing. Before, an animation library that also reports the exit of a hidden overlay, such as Framer Motion's `AnimatePresence`, could remove an overlay that was only covered and leave its promise pending.
+
+A `SHOW` or `HIDE` event that follows an open or a close is no longer emitted when a listener for the earlier event has already changed that overlay again.

@@ -293,7 +293,7 @@ The exit timer comes from the first of these that is set:
 
 > **Warning:** With no exit timer, no CSS transition or animation and no `onExitComplete()` call, the overlay becomes invisible after `close()` but stays in the DOM and in the stack.
 
-Redundant events and calls are safe. The overlay is removed once.
+Redundant events and calls are safe. The overlay is removed once. `onExitComplete()` does nothing until the overlay is closing, so an animation library may also call it when the overlay is only hidden.
 
 ---
 
@@ -355,8 +355,10 @@ const FloatingPanel = defineOverlay<{ title: string }>(
   )
 );
 
-// <div id="panel-layer" style="position: fixed; z-index: 1000"></div>
-// sits above the default portal target, so later overlays do not cover the panel
+// <body>
+//   <div id="root"></div>
+//   <div id="panel-layer" style="position: fixed; inset: 0; z-index: 1000; pointer-events: none"></div>
+// </body>
 const panelLayer = document.getElementById('panel-layer');
 
 // The panel stays open while the user keeps working on the page
@@ -373,6 +375,10 @@ overlayManager.open(FloatingPanel, {
 // 'hide-previous' it hides the nearest overlay below the panel, if any.
 overlayManager.open('preview', { src: '/report.pdf' });
 ```
+
+The manager gives each container `zIndexBase + index` in open order, so a later overlay is drawn above the panel unless the panel has its own layer. The layer must be a direct child of `<body>`, or of an element with no stacking context of its own, and its `z-index` must be higher than `zIndexBase` plus the number of overlays you expect to stack. If the element is missing, `portalTarget` is `null` and the panel renders nothing.
+
+An inline popup inside a later overlay belongs to that overlay's stacking context, so it cannot be drawn between that overlay and a panel layered above it. Render such popups in a layer above the panel, or move the panel layer element into the later overlay while it is open.
 
 The manager gives each container a higher `z-index` than the ones opened before it, within the same portal target. A full-screen overlay opened later in the same target is drawn above the panel even though the panel stays visible. To draw the panel on top, render it into its own portal target that sits above the other overlays, as in the example.
 
