@@ -12,4 +12,4 @@ The manager now remembers which overlay each `'hide-previous'` open hid (`'stack
 
 `onExitComplete()` now does nothing until the overlay is closing. Before, an animation library that also reports the exit of a merely hidden overlay, such as Framer Motion's `AnimatePresence`, could remove a covered overlay and leave its promise pending.
 
-A follow-up `SHOW` or `HIDE` event after an open or close is no longer emitted when a listener for the preceding event has already changed that overlay again.
+A follow-up `SHOW` or `HIDE` event after an open or close is skipped when a listener for the preceding event has already changed that overlay's visibility or replaced it, so hiding and showing it does not duplicate `SHOW` and calling `update()` alone does not suppress it.
