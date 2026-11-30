@@ -4,6 +4,7 @@ import {
   type OverlayManagerProps,
   type OverlayRegistry,
   type OverlayManagerCore,
+  type ZIndexStrategy,
 } from '../src';
 
 // Manager and registry types
@@ -36,6 +37,12 @@ expectAssignable<Props>({
 // Invalid literal for stackingBehavior should be rejected
 declare function _needsProps(p: Props): void;
 expectError(_needsProps({ manager, stackingBehavior: 'invalid' }));
+
+// zIndexStrategy accepts both strategies and rejects anything else
+expectAssignable<Props>({ manager, zIndexStrategy: 'stack-index' });
+expectAssignable<Props>({ manager, zIndexStrategy: 'visible' });
+expectError(_needsProps({ manager, zIndexStrategy: 'hidden' }));
+expectType<ZIndexStrategy | undefined>({} as Props['zIndexStrategy']);
 
 // Ensure property types are as expected
 expectType<number | undefined>(({} as Props).zIndexBase);

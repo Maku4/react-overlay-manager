@@ -44,7 +44,8 @@ function OverlayItemComponent<TRegistry extends OverlayRegistry>({
     return null;
   }
 
-  const { visible, isClosing, onExitComplete } = instance;
+  const { visible, isClosing, onExitComplete, containerPointerEvents } =
+    instance;
 
   const containerStyle: CSSProperties = {
     position: 'fixed',
@@ -53,7 +54,7 @@ function OverlayItemComponent<TRegistry extends OverlayRegistry>({
     width: '100%',
     height: '100%',
     zIndex: zIndex,
-    pointerEvents: visible ? 'auto' : 'none',
+    pointerEvents: visible ? containerPointerEvents : 'none',
   };
 
   const overlayElement = (

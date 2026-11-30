@@ -76,7 +76,8 @@ export type OverlayComponent<P = object, R = void> = ComponentType<
 /**
  * Defines the stacking behavior when a new overlay is opened.
  * - `stack`: New overlays are rendered on top, previous ones remain visible. (e.g., for toasts)
- * - `hide-previous`: New overlays hide the one directly beneath them. (e.g., for modals)
+ * - `hide-previous`: A new overlay hides the nearest overlay below it that is not
+ *   closing and was not opened with `stayVisibleWhenCovered`. (e.g., for modals)
  */
 export type StackingBehavior = 'stack' | 'hide-previous';
 
@@ -136,8 +137,38 @@ export type OpenOptions<P> = Prettify<
     portalTarget?: HTMLElement | null;
     /** Overrides the global stacking behavior for this specific overlay. */
     stackingBehavior?: StackingBehavior;
+    /**
+     * Keeps this overlay visible when a later overlay opens with
+     * `'hide-previous'`. That overlay hides the nearest overlay below it that
+     * is not closing and was not opened with this option, or nothing. `hide()`, `close()` and
+     * `closeAll()` still apply.
+     * @default false
+     */
+    stayVisibleWhenCovered?: boolean;
+    /**
+     * `pointer-events` of the full-viewport container the manager renders
+     * around this overlay while it is visible. With `'none'` the page under
+     * the container stays clickable, and the overlay opts its own interactive
+     * elements back in with `pointer-events: auto`.
+     * @default 'auto'
+     */
+    containerPointerEvents?: ContainerPointerEvents;
   }
 >;
+
+/**
+ * `pointer-events` value for the container of a visible overlay.
+ */
+export type ContainerPointerEvents = 'auto' | 'none';
+
+/**
+ * How `<OverlayManager>` numbers overlay containers.
+ * - `'stack-index'`: `zIndexBase` plus the overlay's position in the stack.
+ *   Hidden overlays count.
+ * - `'visible'`: `zIndexBase` plus the number of visible or closing overlays
+ *   below it. Hidden overlays take no step.
+ */
+export type ZIndexStrategy = 'stack-index' | 'visible';
 
 /**
  * A map of string keys to `OverlayComponent`s, defining the overlay registry.
@@ -173,6 +204,10 @@ export interface OverlayInstance<
   portalTarget: HTMLElement | null;
   /** The stacking behavior used for this specific overlay instance. */
   stackingBehavior: StackingBehavior;
+  /** Whether a later `'hide-previous'` overlay leaves this one visible. */
+  stayVisibleWhenCovered: boolean;
+  /** `pointer-events` of the overlay's container while it is visible. */
+  containerPointerEvents: ContainerPointerEvents;
   manager: OverlayManagerCore<TRegistry>;
 }
 

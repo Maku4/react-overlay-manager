@@ -37,6 +37,13 @@ type Lifecycle = {
   exitTimeout?: ReturnType<typeof setTimeout>;
   // React key for this generation, so a reopened ID remounts its component
   renderKey: string;
+  // The overlay this generation hid by opening with 'hide-previous'. Passed
+  // down to whatever that overlay covered when it closes.
+  covers: OverlayId | null;
+  // Set by hide() and cleared by show(), separate from being covered
+  hiddenExplicitly: boolean;
+  /** Counts visibility changes, so a pending event can tell it is stale. */
+  visibilityChanges: number;
 };
 
 // Gives OverlayManager the render keys without adding them to the public class
@@ -75,7 +82,9 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
 
   /**
    * Global stacking behavior.
-   * - 'hide-previous': opening a new overlay hides the one beneath it; removing the top shows previous.
+   * - 'hide-previous': opening a new overlay hides the nearest overlay below it
+   *   that is not closing and not opened with `stayVisibleWhenCovered`. That overlay is
+   *   shown again once nothing above it hides it any more.
    * - 'stack': overlays remain visible.
    * @default 'hide-previous'
    */
@@ -123,7 +132,9 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
    * argument based on the first argument.
    *
    * @param keyOrComponent The key of the registered overlay or the component function itself.
-   * @param options The props for the component, plus optional `id` and `exitDuration`.
+   * @param options The props for the component, plus the optional manager options
+   * `id`, `exitDuration`, `portalTarget`, `stackingBehavior`,
+   * `stayVisibleWhenCovered` and `containerPointerEvents`.
    * @returns A promise with an `id` property. It resolves with the value passed to
    * `close(result)`, or `undefined` when the overlay closes without a result.
    */
@@ -183,13 +194,19 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
     if (!this.state.instances.has(id)) {
       return;
     }
+    // A closing overlay is already hidden and waiting for removal
+    const lifecycle = this.lifecycles.get(id);
+    if (!lifecycle || lifecycle.closed) {
+      return;
+    }
+    lifecycle.hiddenExplicitly = true;
+    lifecycle.visibilityChanges += 1;
     const nextInstances = new Map(this.state.instances);
     const instance = nextInstances.get(id);
     if (instance) {
       const updated: AnyOverlayInstance<TRegistry> = {
         ...(instance as AnyOverlayInstance<TRegistry>),
         visible: false,
-        isClosing: false,
       };
       nextInstances.set(id, updated);
       this.state = {
@@ -204,13 +221,19 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
     if (!this.state.instances.has(id)) {
       throw new OverlayNotFoundError(id);
     }
+    // Its promise has already resolved, so it cannot come back
+    const lifecycle = this.lifecycles.get(id);
+    if (!lifecycle || lifecycle.closed) {
+      return;
+    }
+    lifecycle.hiddenExplicitly = false;
+    lifecycle.visibilityChanges += 1;
     const nextInstances = new Map(this.state.instances);
     const instance = nextInstances.get(id);
     if (instance) {
       const updated: AnyOverlayInstance<TRegistry> = {
         ...(instance as AnyOverlayInstance<TRegistry>),
         visible: true,
-        isClosing: false,
       };
       nextInstances.set(id, updated);
       this.state = {
@@ -249,13 +272,13 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
    * with `undefined`. Exit animations still run.
    */
   closeAll() {
-    const instanceIds = Array.from(this.state.instances.keys());
-    instanceIds.forEach((id) => {
-      const instance = this.state.instances.get(id);
-      if (instance) {
-        instance.close();
-      }
-    });
+    // Close the generations present now, bottom first. Each close then passes
+    // the covers above it down to overlays that are already closing, so
+    // nothing below is shown on the way.
+    const instances = this.state.overlayStack
+      .map((id) => this.state.instances.get(id))
+      .filter((instance) => instance !== undefined);
+    instances.forEach((instance) => instance.close());
   }
 
   getOpenCount(): number {
@@ -334,11 +357,8 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
       (options as OpenOptions<unknown>)?.stackingBehavior ??
       this.stackingBehavior;
 
-    // If hide-previous and something is on stack, capture the previous overlay id
     const previousOverlayId =
-      behavior === 'hide-previous' && this.state.overlayStack.length > 0
-        ? this.state.overlayStack[this.state.overlayStack.length - 1]
-        : null;
+      behavior === 'hide-previous' ? this.findCoverTarget() : null;
 
     const portalTarget =
       options?.portalTarget === null
@@ -355,6 +375,9 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
       promise: promiseWithId,
       closed: false,
       renderKey: String(this.nextGeneration++),
+      covers: previousOverlayId,
+      hiddenExplicitly: false,
+      visibilityChanges: 0,
     };
     this.lifecycles.set(runtimeId, lifecycle);
 
@@ -371,6 +394,9 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
       isClosing: false,
       portalTarget,
       stackingBehavior: behavior,
+      stayVisibleWhenCovered: options?.stayVisibleWhenCovered === true,
+      containerPointerEvents:
+        options?.containerPointerEvents === 'none' ? 'none' : 'auto',
       manager: this,
       hide: () => {
         if (!isCurrent()) return;
@@ -384,31 +410,24 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
 
         resolveFn(result as R);
 
-        // Determine which previous overlay (if any) should be shown.
-        // We intentionally skip any trailing overlays that are in the middle
-        // of closing (not visible and awaiting removal), because relying on
-        // them being removed via CSS events can leave them on the stack for a
-        // short time. This ensures that closing an overlay always reveals the
-        // nearest non-closing overlay beneath it.
-        let previousOverlayIdToShow: OverlayId | null = null;
-        if (behavior === 'hide-previous') {
-          for (let i = this.state.overlayStack.length - 1; i >= 0; i--) {
-            const candidateId = this.state.overlayStack[i];
-            if (candidateId === runtimeId) {
-              continue;
-            }
-            const candidate = this.state.instances.get(candidateId);
-            if (!candidate) {
-              continue;
-            }
-            if (candidate.isClosing) {
-              // Skip overlays that are currently closing but not yet removed
-              continue;
-            }
-            previousOverlayIdToShow = candidateId;
-            break;
+        // Overlays that covered this one now cover what this one covered, so
+        // nothing below is shown while an overlay above it is still open.
+        const covered = lifecycle.covers;
+        lifecycle.covers = null;
+        for (const other of this.lifecycles.values()) {
+          if (!other.closed && other.covers === runtimeId) {
+            other.covers = covered;
           }
         }
+        const previousOverlayIdToShow =
+          covered !== null && this.shouldReveal(covered) ? covered : null;
+
+        const shownLifecycle =
+          previousOverlayIdToShow !== null
+            ? this.lifecycles.get(previousOverlayIdToShow)
+            : undefined;
+        if (shownLifecycle) shownLifecycle.visibilityChanges += 1;
+        const shownAtChange = shownLifecycle?.visibilityChanges;
 
         // Update visibility states atomically (hide current, show previous if needed)
         const nextInstances = new Map(this.state.instances);
@@ -435,13 +454,19 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
         };
 
         // Listeners run synchronously and may reopen this ID. Once a newer
-        // generation exists, this close must not emit or remove anything else.
+        // generation exists, this close must not start timers or remove it.
         this.notifyListeners({ type: 'HIDE', id: runtimeId });
-        if (!isCurrent()) return;
-        if (previousOverlayIdToShow !== null) {
+        // The restored overlay is reported even if a HIDE listener removed or
+        // reopened this ID, unless the listener changed that overlay itself.
+        if (
+          previousOverlayIdToShow !== null &&
+          this.lifecycles.get(previousOverlayIdToShow) === shownLifecycle &&
+          !shownLifecycle?.closed &&
+          shownLifecycle?.visibilityChanges === shownAtChange
+        ) {
           this.notifyListeners({ type: 'SHOW', id: previousOverlayIdToShow });
-          if (!isCurrent()) return;
         }
+        if (!isCurrent()) return;
 
         const localDuration = options?.exitDuration;
         const globalDuration = this.defaultExitDuration;
@@ -470,8 +495,10 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
         }
       },
       onExitComplete: () => {
+        // A hidden overlay also plays its exit animation, so an animation
+        // library can call this for an overlay that is covered, not closed.
+        if (!isCurrent() || !lifecycle.closed) return;
         // remove() also clears a pending exit timeout
-        if (!isCurrent()) return;
         this.remove(runtimeId);
       },
     };
@@ -493,12 +520,54 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
     const nextStack = [...this.state.overlayStack, runtimeId];
     this.state = { instances: nextInstances, overlayStack: nextStack };
 
+    const hiddenLifecycle =
+      previousOverlayId !== null
+        ? this.lifecycles.get(previousOverlayId)
+        : undefined;
+    if (hiddenLifecycle) hiddenLifecycle.visibilityChanges += 1;
+    const hiddenAtChange = hiddenLifecycle?.visibilityChanges;
+
     this.notifyListeners({ type: 'OPEN', id: runtimeId, key, component });
-    if (previousOverlayId !== null) {
+    // The OPEN listener may have shown, closed or replaced that overlay.
+    if (
+      previousOverlayId !== null &&
+      this.lifecycles.get(previousOverlayId) === hiddenLifecycle &&
+      !hiddenLifecycle?.closed &&
+      hiddenLifecycle?.visibilityChanges === hiddenAtChange
+    ) {
       this.notifyListeners({ type: 'HIDE', id: previousOverlayId });
     }
 
     return promiseWithId;
+  }
+
+  /**
+   * The overlay a new 'hide-previous' overlay hides: the nearest one that is
+   * not closing and was not opened with `stayVisibleWhenCovered`.
+   */
+  private findCoverTarget(): OverlayId | null {
+    const stack = this.state.overlayStack;
+    for (let i = stack.length - 1; i >= 0; i--) {
+      const id = stack[i];
+      const instance = this.state.instances.get(id);
+      if (!instance || instance.isClosing || instance.stayVisibleWhenCovered) {
+        continue;
+      }
+      return id;
+    }
+    return null;
+  }
+
+  /** Whether a released overlay should become visible again. */
+  private shouldReveal(id: OverlayId): boolean {
+    const instance = this.state.instances.get(id);
+    const lifecycle = this.lifecycles.get(id);
+    if (!instance || !lifecycle || instance.visible) return false;
+    if (lifecycle.closed || lifecycle.hiddenExplicitly) return false;
+    for (const other of this.lifecycles.values()) {
+      if (!other.closed && other.covers === id) return false;
+    }
+    return true;
   }
 
   private remove(id: OverlayId) {
@@ -547,6 +616,9 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
     delete (rest as { exitDuration?: number | null }).exitDuration;
     delete (rest as { portalTarget?: Element | null }).portalTarget;
     delete (rest as { stackingBehavior?: StackingBehavior }).stackingBehavior;
+    delete (rest as { stayVisibleWhenCovered?: boolean })
+      .stayVisibleWhenCovered;
+    delete (rest as { containerPointerEvents?: string }).containerPointerEvents;
     return rest as P;
   }
 

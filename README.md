@@ -18,6 +18,7 @@ A type-safe overlay system for React 18 and 19 with optional DevTools.
 - [React hook: `useOverlayStore`](#react-hook-useoverlaystore)
 - [Exit behavior and animations](#exit-behavior-and-animations)
 - [Stacking behavior](#stacking-behavior)
+  - [Non-modal overlays](#non-modal-overlays)
 - [DevTools](#devtools)
 - [Examples](#examples)
   - [CSS transitions](#css-transitions)
@@ -25,6 +26,7 @@ A type-safe overlay system for React 18 and 19 with optional DevTools.
 - [TypeScript guide](#typescript-guide)
   - [`PromiseWithId`](#promisewithid)
   - [Results and cancellation](#results-and-cancellation)
+  - [Upgrading from 0.5](#upgrading-from-05)
   - [Upgrading from 0.4](#upgrading-from-04)
   - [Compile-time errors for wrong props](#compile-time-errors-for-wrong-props)
 - [Advanced patterns](#advanced-patterns)
@@ -199,14 +201,17 @@ function handleClick() {
 | Method              | Signature                | Notes                                                                                                                                                                                                                                          |
 | :------------------ | :----------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `open`              | `open(keyOrComp, opts?)` | Opens an overlay and returns a `PromiseWithId` that resolves with the `close(result)` value, or `undefined` without one. See [Results and cancellation](#results-and-cancellation) and [IDs, reopening and errors](#ids-reopening-and-errors). |
-| `hide`              | `hide(id)`               | Sets `visible` to `false`. The component stays mounted and the promise stays pending. Does nothing if the ID is unknown.                                                                                                                       |
-| `show`              | `show(id)`               | Sets `visible` to `true`. Throws `OverlayNotFoundError` if the ID is unknown.                                                                                                                                                                  |
+| `hide`              | `hide(id)`               | Sets `visible` to `false`. The component stays mounted and the promise stays pending. The overlay stays hidden until `show()`. Does nothing if the ID is unknown or the overlay is closing.                                                    |
+| `show`              | `show(id)`               | Sets `visible` to `true`. Throws `OverlayNotFoundError` if the ID is unknown. Does nothing if the overlay is closing.                                                                                                                          |
 | `update`            | `update(id, props)`      | Merges props into an open overlay. Throws `OverlayNotFoundError` if the ID is unknown.                                                                                                                                                         |
 | `closeAll`          | `closeAll()`             | Calls `close()` on every overlay, so each promise resolves with `undefined`. Exit animations still run.                                                                                                                                        |
 | `isOpen`            | `isOpen(id)`             | `true` while an overlay with this ID is in the manager, including while it is hidden or playing its exit animation.                                                                                                                            |
 | `getInstance`       | `getInstance(id)`        | Returns the runtime instance (`{ id, props, visible, ... }`) or `undefined`. Its `close` accepts the result type of any registry entry; it is not narrowed by the ID. See [Results and cancellation](#results-and-cancellation).               |
 | `getInstancesByKey` | `getInstancesByKey(key)` | Returns every instance opened from one registry key.                                                                                                                                                                                           |
 | `getOpenCount`      | `getOpenCount()`         | Number of overlays in the stack, including hidden ones and ones still exiting.                                                                                                                                                                 |
+| `subscribe`         | `subscribe(listener)`    | Subscribes to manager events (`OPEN`, `SHOW`, `HIDE`, `UPDATE`, `REMOVE`) and returns an unsubscribe function.                                                                                                                                 |
+
+Listeners passed to `subscribe()` run synchronously in subscription order, so an earlier listener can change the manager's state before a later listener receives the same event. After an open or close, the manager skips its own follow-up `HIDE` or `SHOW` for an overlay when a listener of the preceding event already changed that overlay's visibility, closed it or replaced it. An overlay restored by a close still receives `SHOW` even if a listener removed or reopened the closed ID, as long as the restored overlay is still the same instance, is not closing and its visibility was not changed again by a listener (for example, reopening the closed ID with `'hide-previous'` covers it again and suppresses `SHOW`).
 
 ### Injected overlay props
 
@@ -223,13 +228,14 @@ The manager passes these props to every overlay component.
 
 ### `<OverlayManager />` props
 
-| Prop                  | Type                           | Default                       | Purpose                                                                                                       |
-| :-------------------- | :----------------------------- | :---------------------------- | :------------------------------------------------------------------------------------------------------------ |
-| `manager`             | `OverlayManagerCore`           | Required                      | The manager from `createOverlayManager`, or the shared `overlays`.                                            |
-| `zIndexBase`          | `number`                       | `100`                         | `z-index` of the first overlay container. Each later overlay uses `zIndexBase + index`.                       |
-| `defaultExitDuration` | `number` \| `null`             | `undefined`                   | Fallback exit timer in milliseconds. `0` removes immediately. `null` disables the timer.                      |
-| `portalTarget`        | `HTMLElement` \| `null`        | `document.body` on the client | Default portal element for overlays opened after this value is applied. `open()` can override it per overlay. |
-| `stackingBehavior`    | `'stack'` \| `'hide-previous'` | `'hide-previous'`             | Default stacking mode. `open()` can override it per overlay.                                                  |
+| Prop                  | Type                           | Default                       | Purpose                                                                                                                                                                                                                                                         |
+| :-------------------- | :----------------------------- | :---------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `manager`             | `OverlayManagerCore`           | Required                      | The manager from `createOverlayManager`, or the shared `overlays`.                                                                                                                                                                                              |
+| `zIndexBase`          | `number`                       | `100`                         | Starting `z-index` for overlay containers. Each container's value is derived from this using `zIndexStrategy`.                                                                                                                                                  |
+| `zIndexStrategy`      | `'stack-index'` \| `'visible'` | `'stack-index'`               | How container `z-index` values are assigned from `zIndexBase`. `'stack-index'` adds the overlay's position in the stack, counting hidden overlays. `'visible'` counts only visible or closing overlays below it. See [Non-modal overlays](#non-modal-overlays). |
+| `defaultExitDuration` | `number` \| `null`             | `undefined`                   | Fallback exit timer in milliseconds. `0` removes immediately. `null` disables the timer.                                                                                                                                                                        |
+| `portalTarget`        | `HTMLElement` \| `null`        | `document.body` on the client | Default portal element for overlays opened after this value is applied. `open()` can override it per overlay.                                                                                                                                                   |
+| `stackingBehavior`    | `'stack'` \| `'hide-previous'` | `'hide-previous'`             | Default stacking mode. `open()` can override it per overlay.                                                                                                                                                                                                    |
 
 `<OverlayManager>` renders nothing on the server and on the first client render. Overlays appear after it mounts.
 
@@ -237,12 +243,16 @@ The manager passes these props to every overlay component.
 
 The second argument to `open()` holds the component's props plus these options:
 
-| Option             | Type                           | Purpose                                                                          |
-| :----------------- | :----------------------------- | :------------------------------------------------------------------------------- |
-| `id`               | `OverlayId`                    | Explicit ID. If omitted, the manager generates one.                              |
-| `exitDuration`     | `number` \| `null`             | Exit timer for this overlay. `0` removes immediately. `null` disables the timer. |
-| `portalTarget`     | `HTMLElement` \| `null`        | Portal element for this overlay. `null` renders nothing for it.                  |
-| `stackingBehavior` | `'stack'` \| `'hide-previous'` | Stacking mode for this overlay.                                                  |
+| Option                   | Type                           | Purpose                                                                                                                                  |
+| :----------------------- | :----------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                     | `OverlayId`                    | Explicit ID. If omitted, the manager generates one.                                                                                      |
+| `exitDuration`           | `number` \| `null`             | Exit timer for this overlay. `0` removes immediately. `null` disables the timer.                                                         |
+| `portalTarget`           | `HTMLElement` \| `null`        | Portal element for this overlay. `null` renders nothing for it.                                                                          |
+| `stackingBehavior`       | `'stack'` \| `'hide-previous'` | Stacking mode for this overlay.                                                                                                          |
+| `stayVisibleWhenCovered` | `boolean`                      | Keeps this overlay visible when a later `'hide-previous'` overlay opens. Default `false`. See [Non-modal overlays](#non-modal-overlays). |
+| `containerPointerEvents` | `'auto'` \| `'none'`           | `pointer-events` of this overlay's container while it is visible. Default `'auto'`. See [Non-modal overlays](#non-modal-overlays).       |
+
+These option names are reserved. A component prop with one of these names is not passed to the component, even when the types match and the call compiles.
 
 ---
 
@@ -288,7 +298,7 @@ The exit timer comes from the first of these that is set:
 
 > **Warning:** With no exit timer, no CSS transition or animation and no `onExitComplete()` call, the overlay becomes invisible after `close()` but stays in the DOM and in the stack.
 
-Redundant events and calls are safe. The overlay is removed once.
+Redundant events and calls are safe. The overlay is removed once. `onExitComplete()` does nothing until the overlay is closing, so it is safe when an animation library also calls it for a hidden overlay.
 
 ---
 
@@ -296,10 +306,10 @@ Redundant events and calls are safe. The overlay is removed once.
 
 The stacking mode is taken from `open()` options first, then the `<OverlayManager>` prop, then the default `'hide-previous'`.
 
-| Behavior                    | Effect                                                                                                | Typical use                                 |
-| :-------------------------- | :---------------------------------------------------------------------------------------------------- | :------------------------------------------ |
-| `'hide-previous'` (default) | Opening an overlay hides the top one. Closing it shows the nearest overlay below that is not closing. | Modal dialogs where one is active at a time |
-| `'stack'`                   | New overlays open on top and earlier ones stay visible.                                               | Toasts and non-modal popups                 |
+| Behavior                    | Effect                                                                                                                      | Typical use                                 |
+| :-------------------------- | :-------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------ |
+| `'hide-previous'` (default) | Opening an overlay hides the nearest overlay below it that is not closing and was not opened with `stayVisibleWhenCovered`. | Modal dialogs where one is active at a time |
+| `'stack'`                   | New overlays open on top and earlier ones stay visible.                                                                     | Toasts and non-modal popups                 |
 
 ```tsx
 // Stack every overlay by default
@@ -313,6 +323,78 @@ overlayManager.open('confirm', {
   stackingBehavior: 'hide-previous',
 });
 ```
+
+The manager remembers which overlay each `'hide-previous'` open hid and shows it again once nothing above hides it:
+
+- Closing an overlay shows the overlay it hid, unless that overlay is closing, was hidden with `hide()` or is still hidden by another open overlay.
+- If an overlay that hid another closes while a newer overlay hides it, the newer overlay takes over and keeps the lower one hidden until it closes too. Closing overlays in any order neither shows a covered overlay early nor leaves one hidden for good.
+- An overlay opened with `'stack'` hides nothing, so closing it shows nothing.
+- An overlay hidden with `hide()` stays hidden until `show()`, even after the overlays above it close.
+- `closeAll()` closes the overlays present at the call from the bottom up and does not show covered overlays on the way, unless a listener closes or shows another overlay during the call.
+
+`hide()` and `show()` do nothing for an overlay that is closing. Its promise has already resolved, so it cannot be shown again. Reopen its ID with `open()` instead.
+
+### Non-modal overlays
+
+A non-modal overlay, such as a floating panel you use while other overlays come and go, usually needs two options:
+
+- `stayVisibleWhenCovered: true` keeps this overlay visible when a later `'hide-previous'` overlay opens. That later open hides the nearest overlay below it that is not closing and was not opened with `stayVisibleWhenCovered`, or nothing. Its own `stackingBehavior` still decides what it hides when it opens, so pass `stackingBehavior: 'stack'` if it should leave earlier overlays visible too. `hide()`, `close()`, `closeAll()` and DevTools actions still apply to it.
+- `containerPointerEvents: 'none'` lets clicks pass through the full-viewport container the manager renders around a visible overlay, so the page and overlays below stay clickable. Set `pointer-events: auto` on the overlay's own interactive element. Hidden or closing containers ignore the pointer either way.
+
+```tsx
+const FloatingPanel = defineOverlay<{ title: string }>(
+  ({ title, visible, close }) => (
+    <aside
+      aria-label={title}
+      hidden={!visible}
+      style={{
+        position: 'absolute',
+        right: 16,
+        bottom: 16,
+        pointerEvents: 'auto',
+      }}
+    >
+      <h2>{title}</h2>
+      <button onClick={() => close()}>Close</button>
+    </aside>
+  )
+);
+
+// <body>
+//   <div id="root"></div>
+//   <div id="panel-layer" style="position: fixed; inset: 0; z-index: 1000; pointer-events: none"></div>
+// </body>
+const panelLayer = document.getElementById('panel-layer');
+
+// The panel stays open while the user keeps working on the page
+overlayManager.open(FloatingPanel, {
+  title: 'Notes',
+  stackingBehavior: 'stack',
+  stayVisibleWhenCovered: true,
+  containerPointerEvents: 'none',
+  portalTarget: panelLayer,
+  exitDuration: 0,
+});
+
+// A later full-screen overlay leaves the panel visible. With the default
+// 'hide-previous' it hides the nearest overlay below the panel, if any.
+overlayManager.open('preview', { src: '/report.pdf' });
+```
+
+By default (`zIndexStrategy="stack-index"`), each container gets `zIndexBase` plus its position in the stack. Hidden overlays count, so a deep chain of hidden overlays raises the visible one above them.
+
+Pass `zIndexStrategy="visible"` on `<OverlayManager>` when your app has its own fixed layers just above `zIndexBase` (for example a confirm dialog or toast layer) and overlays must stay below them however many hidden overlays are in the stack. This is typical with `stayVisibleWhenCovered`, where a covered overlay stays in the stack under a floating panel. With `'visible'`:
+
+- Each container gets `zIndexBase` plus the number of visible or closing overlays below it in the stack. Hidden overlays take no step, and a closing overlay keeps its step until its exit finishes.
+- A container's `z-index` can change while it is open when an overlay below it is hidden, shown or removed.
+- With the default `'hide-previous'`, the single visible overlay sits at `zIndexBase` when no visible or closing overlay is below it (closing a hidden overlay with a delayed exit temporarily raises the ones above it until it is removed).
+- Known limitation: an overlay that was just covered and the overlay that covered it get the same `z-index` when no visible or closing overlay sits between them in the stack. In one portal target, DOM order still draws the new overlay on top. When they render into different portal targets in the same stacking context and the new overlay's target comes earlier in the DOM, the covered overlay is drawn above the new one while it plays a hide animation; use the default `'stack-index'` strategy, one portal target, or no hide animation in that setup. (If a portal target sits inside a parent with its own stacking context, that parent's `z-index` decides paint order under either strategy.)
+
+Under either strategy, visible overlays opened with `'stack'` or `stayVisibleWhenCovered` get increasing `z-index` values in open order, so a later overlay is drawn above an earlier `stayVisibleWhenCovered` overlay unless that overlay uses its own `portalTarget` layer.
+
+A `portalTarget` layer for a `stayVisibleWhenCovered` overlay must be a direct child of `<body>`, or of an element without its own stacking context, with a `z-index` higher than `zIndexBase` plus the maximum stack depth you expect (or the number of overlays visible or closing at once with `zIndexStrategy="visible"`). If the layer element is missing, `portalTarget` is `null` and nothing renders for that overlay.
+
+An inline popup inside a later overlay belongs to that overlay's stacking context, so it cannot be drawn between that overlay and a panel layered above it. Render such popups in a layer above the panel, or move the panel's layer element into the later overlay while it is open.
 
 ---
 
@@ -458,6 +540,20 @@ else discard();
 ```
 
 Inside an overlay, the injected `close` only accepts that overlay's result type. Outside an overlay, `getInstancesByKey(key)` returns instances whose `close` checks the result type of that registry entry. `getInstance(id)` is typed for any overlay in the manager, because an ID does not record which overlay it belongs to. In a registry with different result types, its `close` accepts the result type of any entry. Prefer the injected `close` or `getInstancesByKey(key)` when the result value matters.
+
+### Upgrading from 0.5
+
+In 0.6, two new `open()` options are reserved, `OverlayInstance` has two new required fields and stacking and exit edge cases are stricter.
+
+Check these changes when upgrading:
+
+- If you have `@react-overlay-manager/devtools` installed, upgrade it to 0.2.5 in the same step as core 0.6.0. DevTools 0.2.4 declares a peer dependency on core `^0.5.0`, which excludes 0.6.0, while 0.2.5 expects `^0.6.0`.
+- Rename any overlay component prop named `stayVisibleWhenCovered` or `containerPointerEvents`. Both names are now reserved `open()` options. Calls still compile when the types match, but the value no longer reaches the component.
+- Add `stayVisibleWhenCovered` and `containerPointerEvents` to hand-written `OverlayInstance` objects, such as typed test fixtures and mocks.
+- Closing an overlay now restores the overlay it covered with `'hide-previous'` instead of whichever non-closing overlay is on top of the stack. An overlay hidden with `hide()` no longer reappears when an overlay above it closes. Call `show()` when you want it back.
+- `show()` and `hide()` now do nothing on a closing overlay. Reopen its ID with `open()` instead.
+- `onExitComplete()` now does nothing until the overlay is closing, so an animation callback from a hidden overlay no longer removes it.
+- `closeAll()` closes the overlays present at the call from the bottom up and no longer shows covered overlays on the way, unless a listener closes or shows another overlay during the call.
 
 ### Upgrading from 0.4
 
@@ -749,7 +845,9 @@ The container the manager renders around each overlay gets `aria-hidden="true"` 
    - An overlay with that `id` is visible. Omit `id` to get a generated one, or close the visible overlay first.
 3. **Overlays appear behind other content.**
    - A parent with `position` and `z-index` can create a stacking context. Render overlays into a portal element at the end of `<body>` and adjust `zIndexBase` if needed.
-4. **DevTools show no overlays.**
+4. **An overlay covers your app's own dialog or toast layer.**
+   - By default (`zIndexStrategy="stack-index"`), hidden overlays still raise the `z-index` of overlays above them. Set `zIndexStrategy="visible"` on `<OverlayManager>` so hidden overlays take no step, or raise your app layer's `z-index`.
+5. **DevTools show no overlays.**
    - Pass the same manager instance to `<OverlayManager>` and `<OverlayManagerDevtools>`.
 
 ---

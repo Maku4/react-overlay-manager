@@ -57,7 +57,7 @@ DevTools render the closed button on the server and on the first client render, 
 
 ### Details
 
-Select a row to see the overlay's ID, visibility and props, with these actions:
+Select a row to see the overlay's ID, visibility, whether it stays visible when covered, and props, with these actions:
 
 - Close, which calls the overlay's `close()` with no result.
 - Show or Hide.

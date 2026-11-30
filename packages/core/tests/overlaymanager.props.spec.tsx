@@ -45,6 +45,57 @@ describe('OverlayManager - props integration', () => {
     expect(c2.style.zIndex).toBe('101');
   });
 
+  it('counts hidden overlays in z-index by default', async () => {
+    const overlays = createOverlayManager({ dlg: TestOverlay });
+    render(<OverlayManager manager={overlays} defaultExitDuration={0} />);
+
+    await act(async () => {
+      overlays.open('dlg', { label: 'list' });
+      overlays.open('dlg', { label: 'panel', stayVisibleWhenCovered: true });
+      overlays.open('dlg', { label: 'form' });
+    });
+
+    const zIndexOf = (label: string) =>
+      (screen.getByLabelText(`dlg-${label}`).parentElement as HTMLElement).style
+        .zIndex;
+
+    expect(zIndexOf('panel')).toBe('101');
+    expect(zIndexOf('form')).toBe('102');
+  });
+
+  it("gives a hidden overlay no z-index step with zIndexStrategy 'visible'", async () => {
+    const overlays = createOverlayManager({ dlg: TestOverlay });
+    render(
+      <OverlayManager
+        manager={overlays}
+        defaultExitDuration={0}
+        zIndexStrategy="visible"
+      />
+    );
+
+    let third!: { id: OverlayId };
+    await act(async () => {
+      overlays.open('dlg', { label: 'list' });
+      overlays.open('dlg', { label: 'panel', stayVisibleWhenCovered: true });
+      third = overlays.open('dlg', { label: 'form' });
+    });
+
+    const zIndexOf = (label: string) =>
+      (screen.getByLabelText(`dlg-${label}`).parentElement as HTMLElement).style
+        .zIndex;
+
+    // The list is hidden under the panel, so only the panel and the form count
+    expect(zIndexOf('panel')).toBe('100');
+    expect(zIndexOf('form')).toBe('101');
+
+    await act(async () => {
+      overlays.getInstance(third.id)!.close();
+      overlays.getInstancesByKey('dlg')[1].close();
+    });
+
+    expect(zIndexOf('list')).toBe('100');
+  });
+
   it('portalTarget prop affects subsequent opens at runtime', async () => {
     const overlays = createOverlayManager({ dlg: TestOverlay });
 
