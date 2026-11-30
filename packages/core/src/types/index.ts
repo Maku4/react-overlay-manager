@@ -76,7 +76,8 @@ export type OverlayComponent<P = object, R = void> = ComponentType<
 /**
  * Defines the stacking behavior when a new overlay is opened.
  * - `stack`: New overlays are rendered on top, previous ones remain visible. (e.g., for toasts)
- * - `hide-previous`: New overlays hide the one directly beneath them. (e.g., for modals)
+ * - `hide-previous`: A new overlay hides the nearest overlay below it that is not
+ *   closing and was not opened with `stayVisibleWhenCovered`. (e.g., for modals)
  */
 export type StackingBehavior = 'stack' | 'hide-previous';
 
@@ -139,7 +140,7 @@ export type OpenOptions<P> = Prettify<
     /**
      * Keeps this overlay visible when a later overlay opens with
      * `'hide-previous'`. That overlay hides the nearest overlay below it that
-     * is not closing and not kept, or nothing. `hide()`, `close()` and
+     * is not closing and was not opened with this option, or nothing. `hide()`, `close()` and
      * `closeAll()` still apply.
      * @default false
      */

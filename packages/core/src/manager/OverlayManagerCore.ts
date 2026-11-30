@@ -132,7 +132,9 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
    * argument based on the first argument.
    *
    * @param keyOrComponent The key of the registered overlay or the component function itself.
-   * @param options The props for the component, plus optional `id` and `exitDuration`.
+   * @param options The props for the component, plus the optional manager options
+   * `id`, `exitDuration`, `portalTarget`, `stackingBehavior`,
+   * `stayVisibleWhenCovered` and `containerPointerEvents`.
    * @returns A promise with an `id` property. It resolves with the value passed to
    * `close(result)`, or `undefined` when the overlay closes without a result.
    */
@@ -459,6 +461,7 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
         if (
           previousOverlayIdToShow !== null &&
           this.lifecycles.get(previousOverlayIdToShow) === shownLifecycle &&
+          !shownLifecycle?.closed &&
           shownLifecycle?.visibilityChanges === shownAtChange
         ) {
           this.notifyListeners({ type: 'SHOW', id: previousOverlayIdToShow });

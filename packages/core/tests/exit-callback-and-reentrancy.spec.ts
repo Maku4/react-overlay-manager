@@ -145,4 +145,22 @@ describe('events when a listener changes the stack', () => {
 
     expect(shows).toEqual([a.id]);
   });
+
+  it('does not emit SHOW for a restored overlay a HIDE listener closed', () => {
+    const a = manager.open('dummy', { exitDuration: 300 });
+    const b = manager.open('dummy');
+    const shows: OverlayId[] = [];
+
+    manager.subscribe((event: ManagerEvent<Registry>) => {
+      if (event.type === 'HIDE' && event.id === b.id) {
+        manager.getInstance(a.id)!.close();
+      }
+      if (event.type === 'SHOW') shows.push(event.id);
+    });
+
+    manager.getInstance(b.id)!.close();
+
+    expect(manager.getInstance(a.id)!.isClosing).toBe(true);
+    expect(shows).toEqual([]);
+  });
 });
