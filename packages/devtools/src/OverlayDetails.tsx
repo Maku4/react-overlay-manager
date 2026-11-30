@@ -137,6 +137,13 @@ export function OverlayDetails<TRegistry extends OverlayRegistry>({
               {instance.isClosing ? ' (closing)' : ''}
             </span>
           </div>
+          <div style={{ marginTop: '6px' }}>
+            <strong>Keep visible:</strong>
+            <span style={{ marginLeft: '6px', fontWeight: 700 }}>
+              {/* Older core versions do not set this field */}
+              {String(instance.keepVisible === true)}
+            </span>
+          </div>
         </div>
 
         <div style={{ marginBottom: '12px' }}>
