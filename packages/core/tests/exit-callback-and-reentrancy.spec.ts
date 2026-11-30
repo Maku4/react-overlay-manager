@@ -163,4 +163,42 @@ describe('events when a listener changes the stack', () => {
     expect(manager.getInstance(a.id)!.isClosing).toBe(true);
     expect(shows).toEqual([]);
   });
+
+  it('emits SHOW for the restored overlay when a HIDE listener completes the exit', () => {
+    const a = manager.open('dummy');
+    const b = manager.open('dummy', { exitDuration: null });
+    const events: string[] = [];
+
+    manager.subscribe((event: ManagerEvent<Registry>) => {
+      events.push(`${event.type}:${event.id}`);
+      if (event.type === 'HIDE' && event.id === b.id) {
+        manager.getInstance(b.id)!.onExitComplete();
+      }
+    });
+
+    manager.getInstance(b.id)!.close();
+
+    expect(events).toEqual([`HIDE:${b.id}`, `REMOVE:${b.id}`, `SHOW:${a.id}`]);
+  });
+
+  it('emits SHOW for the restored overlay when a HIDE listener reopens the closed ID', () => {
+    const id = 'second' as OverlayId;
+    const a = manager.open('dummy');
+    manager.open('dummy', { id, exitDuration: 300 });
+    const shows: OverlayId[] = [];
+    let reopened = false;
+
+    manager.subscribe((event: ManagerEvent<Registry>) => {
+      if (event.type === 'HIDE' && event.id === id && !reopened) {
+        reopened = true;
+        manager.open('dummy', { id, stackingBehavior: 'stack' });
+      }
+      if (event.type === 'SHOW') shows.push(event.id);
+    });
+
+    manager.getInstance(id)!.close();
+
+    expect(manager.getInstance(a.id)!.visible).toBe(true);
+    expect(shows).toEqual([a.id]);
+  });
 });

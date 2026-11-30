@@ -456,8 +456,8 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
         // Listeners run synchronously and may reopen this ID. Once a newer
         // generation exists, this close must not emit or remove anything else.
         this.notifyListeners({ type: 'HIDE', id: runtimeId });
-        if (!isCurrent()) return;
-        // The HIDE listener may have covered, hidden or replaced that overlay.
+        // The restored overlay is reported even if a HIDE listener removed or
+        // reopened this ID, unless the listener changed that overlay itself.
         if (
           previousOverlayIdToShow !== null &&
           this.lifecycles.get(previousOverlayIdToShow) === shownLifecycle &&
@@ -465,8 +465,8 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
           shownLifecycle?.visibilityChanges === shownAtChange
         ) {
           this.notifyListeners({ type: 'SHOW', id: previousOverlayIdToShow });
-          if (!isCurrent()) return;
         }
+        if (!isCurrent()) return;
 
         const localDuration = options?.exitDuration;
         const globalDuration = this.defaultExitDuration;
