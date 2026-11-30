@@ -10,6 +10,13 @@ export { useOverlayStore } from './hooks/useOverlayStore';
 // Component definition helper
 export { defineOverlay } from './defineOverlay';
 
+// Portal target that moves between hosts without remounting overlays
+export { createMovablePortalTarget } from './movablePortalTarget';
+export type {
+  MovablePortalTarget,
+  MovablePortalTargetRelease,
+} from './movablePortalTarget';
+
 // Internal exports (for DevTools or advanced usage)
 export type { ManagerEvent } from './manager/events.types';
 export { OverlayManagerCore } from './manager/OverlayManagerCore';
