@@ -2,14 +2,14 @@
 '@react-overlay-manager/core': minor
 ---
 
-Two new `open()` options for non-modal overlays:
+Added two `open()` options for non-modal overlays:
 
-- `keepVisible: true` keeps an overlay visible when a later overlay opens with `'hide-previous'`. The later overlay hides the nearest overlay below it that was not opened with `keepVisible`, or nothing. `hide()`, `close()` and `closeAll()` still apply. Before, keeping a floating panel visible required every later `open()` call to pass `stackingBehavior: 'stack'`.
-- `containerPointerEvents: 'none'` lets clicks pass through the full-viewport container the manager renders around a visible overlay. The overlay sets `pointer-events: auto` on its own interactive element. The default `'auto'` keeps the current behavior.
+- `keepVisible: true` keeps an overlay visible when a later overlay opens with `'hide-previous'`. The later overlay hides the nearest overlay below that is not closing and not kept, or nothing. The kept overlay's own `stackingBehavior` still decides what it hides when it opens, and `hide()`, `close()`, `closeAll()` and DevTools actions still apply. Before, keeping a floating panel visible required every later `open()` call to pass `stackingBehavior: 'stack'`.
+- `containerPointerEvents: 'none'` lets clicks pass through the full-viewport container the manager renders around a visible overlay. Set `pointer-events: auto` on the overlay's own interactive element. The default `'auto'` keeps the existing behavior, and hidden or closing containers ignore the pointer either way.
 
-Both values are available on the overlay instance, and `ContainerPointerEvents` is exported. `keepVisible` and `containerPointerEvents` are now reserved option names, so an overlay component prop with either name is no longer passed to the component.
+Both values are exposed on `OverlayInstance`, and the `ContainerPointerEvents` type is exported. `keepVisible` and `containerPointerEvents` are now reserved option names, so component props with those names are no longer passed to the component.
 
 Migration:
 
-- If one of your overlay components has a prop named `keepVisible` or `containerPointerEvents`, rename it. The call still type-checks when the types match, but the value no longer reaches the component.
-- `OverlayInstance` has two new required fields, `keepVisible` and `containerPointerEvents`. Add them to hand-written instance objects such as typed test fixtures and mocks.
+- Rename any overlay component prop named `keepVisible` or `containerPointerEvents`. Calls still type-check when types match, but the value no longer reaches the component.
+- Add `keepVisible` and `containerPointerEvents` to hand-written `OverlayInstance` objects, such as typed test fixtures and mocks.
