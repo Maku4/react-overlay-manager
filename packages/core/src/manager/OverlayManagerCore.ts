@@ -454,7 +454,7 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
         };
 
         // Listeners run synchronously and may reopen this ID. Once a newer
-        // generation exists, this close must not emit or remove anything else.
+        // generation exists, this close must not start timers or remove it.
         this.notifyListeners({ type: 'HIDE', id: runtimeId });
         // The restored overlay is reported even if a HIDE listener removed or
         // reopened this ID, unless the listener changed that overlay itself.
