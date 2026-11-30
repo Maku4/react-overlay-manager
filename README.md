@@ -211,7 +211,7 @@ function handleClick() {
 | `getOpenCount`      | `getOpenCount()`         | Number of overlays in the stack, including hidden ones and ones still exiting.                                                                                                                                                                 |
 | `subscribe`         | `subscribe(listener)`    | Subscribes to manager events (`OPEN`, `SHOW`, `HIDE`, `UPDATE`, `REMOVE`) and returns an unsubscribe function.                                                                                                                                 |
 
-Listeners passed to `subscribe()` run synchronously in subscription order, so an earlier listener can change the manager's state before a later listener receives the same event. After an open or close, the manager skips its own follow-up `HIDE` or `SHOW` for an overlay when a listener of the preceding event already changed that overlay's visibility, closed it or replaced it, while still emitting `SHOW` for an overlay restored by a close even if a listener removed or reopened the closed ID.
+Listeners passed to `subscribe()` run synchronously in subscription order, so an earlier listener can change the manager's state before a later listener receives the same event. After an open or close, the manager skips its own follow-up `HIDE` or `SHOW` for an overlay when a listener of the preceding event already changed that overlay's visibility, closed it or replaced it. An overlay restored by a close still receives `SHOW` even if a listener removed or reopened the closed ID, as long as the restored overlay is still the same instance, is not closing and its visibility was not changed again by a listener (for example, reopening the closed ID with `'hide-previous'` covers it again and suppresses `SHOW`).
 
 ### Injected overlay props
 
@@ -330,7 +330,7 @@ The manager remembers which overlay each `'hide-previous'` open hid and shows it
 - If an overlay that hid another closes while a newer overlay hides it, the newer overlay takes over and keeps the lower one hidden until it closes too. Closing overlays in any order neither shows a covered overlay early nor leaves one hidden for good.
 - An overlay opened with `'stack'` hides nothing, so closing it shows nothing.
 - An overlay hidden with `hide()` stays hidden until `show()`, even after the overlays above it close.
-- `closeAll()` closes the overlays present at the call from the bottom up, with no intermediate shows.
+- `closeAll()` closes the overlays present at the call from the bottom up and does not show covered overlays on the way, unless a listener closes or shows another overlay during the call.
 
 `hide()` and `show()` do nothing for an overlay that is closing. Its promise has already resolved, so it cannot be shown again. Reopen its ID with `open()` instead.
 
@@ -388,7 +388,7 @@ Pass `zIndexStrategy="visible"` on `<OverlayManager>` when your app has its own 
 - Each container gets `zIndexBase` plus the number of visible or closing overlays below it in the stack. Hidden overlays take no step, and a closing overlay keeps its step until its exit finishes.
 - A container's `z-index` can change while it is open when an overlay below it is hidden, shown or removed.
 - With the default `'hide-previous'`, the single visible overlay sits at `zIndexBase` when no visible or closing overlay is below it (closing a hidden overlay with a delayed exit temporarily raises the ones above it until it is removed).
-- Known limitation: an overlay that was just covered and the overlay that covered it get the same `z-index` when no visible or closing overlay sits between them in the stack. In one portal target, DOM order still draws the new overlay on top. If they render into different portal targets and the new overlay's target comes earlier in the DOM, the covered overlay is drawn above the new one while it plays a hide animation. Use the default `'stack-index'` strategy, one portal target, or no hide animation in that setup.
+- Known limitation: an overlay that was just covered and the overlay that covered it get the same `z-index` when no visible or closing overlay sits between them in the stack. In one portal target, DOM order still draws the new overlay on top. When they render into different portal targets in the same stacking context and the new overlay's target comes earlier in the DOM, the covered overlay is drawn above the new one while it plays a hide animation; use the default `'stack-index'` strategy, one portal target, or no hide animation in that setup. (If a portal target sits inside a parent with its own stacking context, that parent's `z-index` decides paint order under either strategy.)
 
 Under either strategy, visible overlays opened with `'stack'` or `stayVisibleWhenCovered` get increasing `z-index` values in open order, so a later overlay is drawn above an earlier `stayVisibleWhenCovered` overlay unless that overlay uses its own `portalTarget` layer.
 
@@ -547,12 +547,13 @@ In 0.6, two new `open()` options are reserved, `OverlayInstance` has two new req
 
 Check these changes when upgrading:
 
+- If you have `@react-overlay-manager/devtools` installed, upgrade it to 0.2.5 in the same step as core 0.6.0. DevTools 0.2.4 declares a peer dependency on core `^0.5.0`, which excludes 0.6.0, while 0.2.5 expects `^0.6.0`.
 - Rename any overlay component prop named `stayVisibleWhenCovered` or `containerPointerEvents`. Both names are now reserved `open()` options. Calls still compile when the types match, but the value no longer reaches the component.
 - Add `stayVisibleWhenCovered` and `containerPointerEvents` to hand-written `OverlayInstance` objects, such as typed test fixtures and mocks.
 - Closing an overlay now restores the overlay it covered with `'hide-previous'` instead of whichever non-closing overlay is on top of the stack. An overlay hidden with `hide()` no longer reappears when an overlay above it closes. Call `show()` when you want it back.
 - `show()` and `hide()` now do nothing on a closing overlay. Reopen its ID with `open()` instead.
 - `onExitComplete()` now does nothing until the overlay is closing, so an animation callback from a hidden overlay no longer removes it.
-- `closeAll()` closes the overlays from the bottom up and no longer emits intermediate `SHOW` events.
+- `closeAll()` closes the overlays present at the call from the bottom up and no longer shows covered overlays on the way, unless a listener closes or shows another overlay during the call.
 
 ### Upgrading from 0.4
 
