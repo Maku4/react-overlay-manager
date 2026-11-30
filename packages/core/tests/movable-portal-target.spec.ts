@@ -197,6 +197,35 @@ describe('createMovablePortalTarget', () => {
     expect(otherDocument.body.lastChild).toBe(target.element);
   });
 
+  it('returns home to its own document after a mount in another document', () => {
+    const target = createMovablePortalTarget();
+    created.push(target.element!);
+    const otherDocument = document.implementation.createHTMLDocument('other');
+
+    const release = target.mountIn(otherDocument.body);
+    expect(target.element!.ownerDocument).toBe(otherDocument);
+    release();
+
+    expect(target.element!.ownerDocument).toBe(document);
+    expect(document.body.lastChild).toBe(target.element);
+  });
+
+  it('ignores a mount that the DOM rejects', () => {
+    const home = makeHost();
+    const hostA = makeHost();
+    const hostB = makeHost();
+    const target = createMovablePortalTarget(home);
+
+    const releaseA = target.mountIn(hostA);
+    expect(() => target.mountIn(target.element!)).toThrow();
+    releaseA();
+    expect(home.lastChild).toBe(target.element);
+
+    const releaseB = target.mountIn(hostB);
+    expect(() => releaseB()).not.toThrow();
+    expect(home.lastChild).toBe(target.element);
+  });
+
   it('has no element and a no-op mountIn without a DOM', () => {
     vi.stubGlobal('document', undefined);
 

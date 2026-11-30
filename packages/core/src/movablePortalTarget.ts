@@ -71,7 +71,8 @@ function moveToEnd(parent: Element, element: HTMLElement): void {
  * document (for example an iframe) works.
  *
  * @param home Where the element lives when no mount is active.
- * Defaults to the `body` of the element's document, read on each return.
+ * Defaults to the `body` of the document the target was created in, read on
+ * each return.
  *
  * @example
  * ```tsx
@@ -100,7 +101,8 @@ export function createMovablePortalTarget(home?: Element): MovablePortalTarget {
 
   const element = ownerDocument.createElement('div');
   const mounts: { host: Element }[] = [];
-  const getHome = (): Element | null => home ?? element.ownerDocument.body;
+  // Not element.ownerDocument: a mount in another document adopts the element.
+  const getHome = (): Element | null => home ?? ownerDocument.body;
 
   const initialHome = getHome();
   if (initialHome) initialHome.appendChild(element);
@@ -108,9 +110,9 @@ export function createMovablePortalTarget(home?: Element): MovablePortalTarget {
   return {
     element,
     mountIn(host) {
+      moveToEnd(host, element);
       const mount = { host };
       mounts.push(mount);
-      moveToEnd(host, element);
 
       return () => {
         const index = mounts.indexOf(mount);
