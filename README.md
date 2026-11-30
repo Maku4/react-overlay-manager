@@ -19,6 +19,7 @@ A type-safe overlay system for React 18 and 19 with optional DevTools.
 - [Exit behavior and animations](#exit-behavior-and-animations)
 - [Stacking behavior](#stacking-behavior)
   - [Non-modal overlays](#non-modal-overlays)
+  - [Movable portal targets](#movable-portal-targets)
 - [DevTools](#devtools)
 - [Examples](#examples)
   - [CSS transitions](#css-transitions)
@@ -247,7 +248,7 @@ The second argument to `open()` holds the component's props plus these options:
 | :----------------------- | :----------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`                     | `OverlayId`                    | Explicit ID. If omitted, the manager generates one.                                                                                      |
 | `exitDuration`           | `number` \| `null`             | Exit timer for this overlay. `0` removes immediately. `null` disables the timer.                                                         |
-| `portalTarget`           | `HTMLElement` \| `null`        | Portal element for this overlay. `null` renders nothing for it.                                                                          |
+| `portalTarget`           | `HTMLElement` \| `null`        | Portal element for this overlay. `null` renders nothing for it. See [Movable portal targets](#movable-portal-targets).                   |
 | `stackingBehavior`       | `'stack'` \| `'hide-previous'` | Stacking mode for this overlay.                                                                                                          |
 | `stayVisibleWhenCovered` | `boolean`                      | Keeps this overlay visible when a later `'hide-previous'` overlay opens. Default `false`. See [Non-modal overlays](#non-modal-overlays). |
 | `containerPointerEvents` | `'auto'` \| `'none'`           | `pointer-events` of this overlay's container while it is visible. Default `'auto'`. See [Non-modal overlays](#non-modal-overlays).       |
@@ -394,7 +395,68 @@ Under either strategy, visible overlays opened with `'stack'` or `stayVisibleWhe
 
 A `portalTarget` layer for a `stayVisibleWhenCovered` overlay must be a direct child of `<body>`, or of an element without its own stacking context, with a `z-index` higher than `zIndexBase` plus the maximum stack depth you expect (or the number of overlays visible or closing at once with `zIndexStrategy="visible"`). If the layer element is missing, `portalTarget` is `null` and nothing renders for that overlay.
 
-An inline popup inside a later overlay belongs to that overlay's stacking context, so it cannot be drawn between that overlay and a panel layered above it. Render such popups in a layer above the panel, or move the panel's layer element into the later overlay while it is open.
+An inline popup inside a later overlay belongs to that overlay's stacking context, so it cannot be drawn between that overlay and a panel layered above it. Render such popups in a layer above the panel, or move the panel's portal target into the later overlay while it is open with [`createMovablePortalTarget`](#movable-portal-targets).
+
+### Movable portal targets
+
+When a floating overlay (such as a helper panel opened with `stayVisibleWhenCovered: true`) must stay usable while a modal dialog is open above it, putting the panel on a higher `z-index` layer on `<body>` also draws it above popups opened inside that dialog. To paint inside the modal dialog's stacking context — above the dialog, yet below the dialog's own popups — the overlay's portal container has to move into the dialog's DOM. Changing an overlay's `portalTarget` would remount it and lose its state.
+
+`createMovablePortalTarget(home?)` creates one stable `<div>` attached to `home` and returns a `MovablePortalTarget`:
+
+- `target.element`: the `HTMLElement | null` to pass once as `portalTarget`. It stays the same DOM node for the lifetime of the target.
+- `target.mountIn(host)`: moves `target.element` to the end of `host` and returns a release function (`MovablePortalTargetRelease`) that puts it back. Moves use `Element.prototype.moveBefore` when the browser supports it and the move is allowed (which keeps focus and iframe state), falling back to `appendChild`. Either way, React keeps the state and DOM nodes of everything rendered into `target.element`.
+
+```tsx
+import { useCallback, useRef, type ReactNode } from 'react';
+import {
+  createMovablePortalTarget,
+  type MovablePortalTargetRelease,
+} from '@react-overlay-manager/core';
+import { overlayManager } from './services/overlayManager';
+import { FloatingPanel } from './components/FloatingPanel';
+
+export const floatingTarget = createMovablePortalTarget();
+
+// Open the floating overlay once with the target's element
+overlayManager.open(FloatingPanel, {
+  title: 'Notes',
+  stackingBehavior: 'stack',
+  stayVisibleWhenCovered: true,
+  containerPointerEvents: 'none',
+  portalTarget: floatingTarget.element,
+  exitDuration: 0,
+});
+
+// Mount the target on a modal dialog while it is open, then release it
+export function ModalDialog({ children }: { children: ReactNode }) {
+  const releaseRef = useRef<MovablePortalTargetRelease | null>(null);
+  const dialogRef = useCallback((node: HTMLDivElement | null) => {
+    releaseRef.current?.();
+    releaseRef.current = node ? floatingTarget.mountIn(node) : null;
+  }, []);
+
+  return (
+    <div role="dialog" aria-modal="true" ref={dialogRef}>
+      {children}
+    </div>
+  );
+}
+```
+
+Rules:
+
+- **Latest mount wins.** Mounts stack: calling `target.mountIn(hostB)` while `hostA` is active moves `target.element` to the end of `hostB`.
+- **Release is idempotent.** Calling the same release function again does nothing and does not disturb mounts created after it.
+- **What release restores to.** Releasing a mount that is no longer the latest removes it from the stack and leaves `target.element` where it is. Releasing the latest mount moves `target.element` to the end of the most recent remaining active mount whose host is still in a document (`isConnected`), or back to `home` if none remains.
+- **`home` default.** When `home` is omitted, it defaults to the `body` of the element's document (`document.body` in the main document), read on each return. When `home` is provided, `target.element` is created in `home.ownerDocument` and attached to `home`, so an element in another document such as an iframe works.
+- **SSR.** Without `home` and without a global `document` (as during server rendering), `target.element` is `null` and `target.mountIn()` returns a no-op release function. A module-scope call is safe on the server because it holds no shared state; the browser bundle creates its own element. Passing `portalTarget: null` to `open()` renders nothing for that overlay.
+
+Things to know:
+
+- **Event dispatch across nested portals.** React attaches event listeners to every portal container. When `target.element` is hosted inside the DOM of another React portal, a single event in the hosted overlay is dispatched once along the overlay's own React tree (through `<OverlayManager>`) and once more from the outer portal container starting at the React element hosting `target.element`. Only React ancestors shared by both `<OverlayManager>` and the host see the event twice. The test suite (run on React 19.3.0) pins this for a click inside the hosted overlay: the overlay's own handler, an ancestor of `<OverlayManager>` and an ancestor of the portaled host each run once, while a shared ancestor of both runs twice.
+- **Mount on the dialog element, outside any `<form>`.** Because `target.element` becomes a real DOM descendant of `host`, an untyped `<button>` inside a hosted overlay submits a surrounding `<form>` if the target is mounted inside that form.
+- **Release before the host detaches.** Release from a ref callback when it receives `null` (as above) or from a `useLayoutEffect` cleanup keyed on the host element. A late release is still safe: releasing after `host` or `home` has been removed from the document does not throw and moves `target.element` back to the previous connected host or `home`.
+- **Later insertions land after the target.** `mountIn(host)` moves `target.element` to the end of `host` once and does not reposition it afterward, so nodes inserted at the end of `host` after the mount (such as popups or conditional trailing children React renders into `host`) land after `target.element` in DOM order.
 
 ---
 
