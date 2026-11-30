@@ -1,5 +1,42 @@
 # @react-overlay-manager/core
 
+## 0.6.0
+
+### Minor Changes
+
+- a4c8362: Added two `open()` options for non-modal overlays:
+
+  - `stayVisibleWhenCovered: true` keeps an overlay visible when a later overlay opens with `'hide-previous'`. The later overlay hides the nearest overlay below it that is not closing and was not opened with `stayVisibleWhenCovered`, or nothing. The overlay's own `stackingBehavior` still decides what it hides when it opens, and `hide()`, `close()`, `closeAll()` and DevTools actions still apply. Before, keeping a floating panel visible under `'hide-previous'` required either setting `stackingBehavior="stack"` on `<OverlayManager>` or passing `stackingBehavior: 'stack'` on every later `open()` call.
+  - `containerPointerEvents: 'none'` lets clicks pass through the full-viewport container the manager renders around a visible overlay. Set `pointer-events: auto` on the overlay's own interactive element. The default `'auto'` keeps the existing behavior, and hidden or closing containers ignore the pointer either way.
+
+  Both values are exposed on `OverlayInstance`, and the `ContainerPointerEvents` type is exported. `stayVisibleWhenCovered` and `containerPointerEvents` are now reserved option names, so component props with those names are no longer passed to the component.
+
+  Migration:
+
+  - Rename any overlay component prop named `stayVisibleWhenCovered` or `containerPointerEvents`. Calls still type-check when types match, but the value no longer reaches the component.
+  - Add `stayVisibleWhenCovered` and `containerPointerEvents` to hand-written `OverlayInstance` objects, such as typed test fixtures and mocks.
+
+- a4c8362: Added a `zIndexStrategy` prop to `<OverlayManager>` (and exported the `ZIndexStrategy` type) to control how container `z-index` values are assigned from `zIndexBase`:
+
+  - `'stack-index'` (default, unchanged from 0.5): each container gets `zIndexBase` plus its position in the stack. Hidden overlays count, so a deep chain of hidden overlays raises the visible one.
+  - `'visible'`: each container gets `zIndexBase` plus the number of visible or closing overlays below it in the stack. Hidden overlays take no step, a closing overlay keeps its step until its exit finishes, and a container's `z-index` can change while it is open when an overlay below it is hidden, shown or removed. With the default `'hide-previous'`, the single visible overlay sits at `zIndexBase` when no visible or closing overlay is below it (closing a hidden overlay with a delayed exit temporarily raises the ones above it until it is removed).
+
+  Use `'visible'` when your app has fixed layers just above `zIndexBase` (such as a confirm dialog or toast layer) and overlays must stay below them however many hidden overlays are in the stack, which is typical with `stayVisibleWhenCovered`. Note that with `'visible'`, a just-covered overlay and the overlay that covered it get the same `z-index` when no visible or closing overlay sits between them in the stack. In one portal target, DOM order still draws the new one on top; across different portal targets in the same stacking context where the new overlay's target comes earlier in the DOM, the covered overlay draws above the new one while it plays a hide animation, so use `'stack-index'`, one portal target, or no hide animation in that setup. (If a portal target sits inside a parent with its own stacking context, that parent's `z-index` decides paint order under either strategy.)
+
+### Patch Changes
+
+- a4c8362: Closing an overlay now shows the overlay it hid with `'hide-previous'`, not whatever non-closing overlay happens to be on top of the stack. Before, some close orders left an overlay hidden for good (for example, opening A and B with `'hide-previous'` and C with `'stack'`, then closing B and C left A hidden), and closing an overlay could show one that had been hidden with `hide()`.
+
+  The manager now remembers which overlay each `'hide-previous'` open hid (`'stack'` hides nothing). Closing an overlay shows the one it hid unless that overlay is closing, was hidden with `hide()` or is still hidden by another open overlay. When an overlay closes while a newer overlay hides it, the newer overlay takes over and keeps the lower one hidden until it closes too. A new `'hide-previous'` overlay no longer picks a closing overlay as the one to hide, so the overlay below it is hidden as expected.
+
+  `show()` and `hide()` now do nothing on a closing overlay. Before, `show()` made it visible again and both cleared `isClosing`, which could prevent the overlay from being removed after its exit animation.
+
+  `closeAll()` now closes the overlays present at the call from the bottom up and does not show covered overlays on the way, unless a listener closes or shows another overlay during the call.
+
+  `onExitComplete()` now does nothing until the overlay is closing. Before, an animation library that also reports the exit of a merely hidden overlay, such as Framer Motion's `AnimatePresence`, could remove a covered overlay and leave its promise pending.
+
+  After an open or close, the manager skips its own follow-up `HIDE` or `SHOW` event for an overlay when a listener for the preceding event already changed that overlay's visibility, closed it or replaced it, so hiding and showing it does not duplicate `SHOW` and calling `update()` alone does not suppress it. The overlay restored by a close is still reported with `SHOW` even if a listener removed or reopened the closed ID, as long as the restored overlay is still the same instance, is not closing and its visibility was not changed again by a listener (for example, reopening the closed ID with `'hide-previous'` covers it again and suppresses `SHOW`). Listeners still run synchronously in subscription order, so an earlier listener can change the manager's state before a later listener receives the same event.
+
 ## 0.5.0
 
 ### Minor Changes

@@ -1,5 +1,15 @@
 # @react-overlay-manager/devtools
 
+## 0.2.5
+
+### Patch Changes
+
+- a4c8362: The details panel now includes a "Stays visible when covered" row showing whether an overlay was opened with `stayVisibleWhenCovered`.
+- Updated dependencies [a4c8362]
+- Updated dependencies [a4c8362]
+- Updated dependencies [a4c8362]
+  - @react-overlay-manager/core@0.6.0
+
 ## 0.2.4
 
 ### Patch Changes
