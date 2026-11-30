@@ -138,8 +138,9 @@ export type OpenOptions<P> = Prettify<
     stackingBehavior?: StackingBehavior;
     /**
      * Keeps this overlay visible when a later overlay opens with
-     * `'hide-previous'`. That overlay hides the nearest overlay below this one
-     * instead. `hide()`, `close()` and `closeAll()` still apply.
+     * `'hide-previous'`. That overlay hides the nearest overlay below it that
+     * is not closing and not kept, or nothing. `hide()`, `close()` and
+     * `closeAll()` still apply.
      * @default false
      */
     keepVisible?: boolean;

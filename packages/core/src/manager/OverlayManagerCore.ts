@@ -42,6 +42,8 @@ type Lifecycle = {
   covers: OverlayId | null;
   // Set by hide() and cleared by show(), separate from being covered
   hiddenExplicitly: boolean;
+  /** Counts visibility changes, so a pending event can tell it is stale. */
+  visibilityChanges: number;
 };
 
 // Gives OverlayManager the render keys without adding them to the public class
@@ -196,6 +198,7 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
       return;
     }
     lifecycle.hiddenExplicitly = true;
+    lifecycle.visibilityChanges += 1;
     const nextInstances = new Map(this.state.instances);
     const instance = nextInstances.get(id);
     if (instance) {
@@ -222,6 +225,7 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
       return;
     }
     lifecycle.hiddenExplicitly = false;
+    lifecycle.visibilityChanges += 1;
     const nextInstances = new Map(this.state.instances);
     const instance = nextInstances.get(id);
     if (instance) {
@@ -371,6 +375,7 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
       renderKey: String(this.nextGeneration++),
       covers: previousOverlayId,
       hiddenExplicitly: false,
+      visibilityChanges: 0,
     };
     this.lifecycles.set(runtimeId, lifecycle);
 
@@ -419,6 +424,8 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
           previousOverlayIdToShow !== null
             ? this.lifecycles.get(previousOverlayIdToShow)
             : undefined;
+        if (shownLifecycle) shownLifecycle.visibilityChanges += 1;
+        const shownAtChange = shownLifecycle?.visibilityChanges;
 
         // Update visibility states atomically (hide current, show previous if needed)
         const nextInstances = new Map(this.state.instances);
@@ -452,7 +459,7 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
         if (
           previousOverlayIdToShow !== null &&
           this.lifecycles.get(previousOverlayIdToShow) === shownLifecycle &&
-          this.state.instances.get(previousOverlayIdToShow)?.visible
+          shownLifecycle?.visibilityChanges === shownAtChange
         ) {
           this.notifyListeners({ type: 'SHOW', id: previousOverlayIdToShow });
           if (!isCurrent()) return;
@@ -514,6 +521,8 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
       previousOverlayId !== null
         ? this.lifecycles.get(previousOverlayId)
         : undefined;
+    if (hiddenLifecycle) hiddenLifecycle.visibilityChanges += 1;
+    const hiddenAtChange = hiddenLifecycle?.visibilityChanges;
 
     this.notifyListeners({ type: 'OPEN', id: runtimeId, key, component });
     // The OPEN listener may have shown, closed or replaced that overlay.
@@ -521,7 +530,7 @@ export class OverlayManagerCore<TRegistry extends OverlayRegistry> {
       previousOverlayId !== null &&
       this.lifecycles.get(previousOverlayId) === hiddenLifecycle &&
       !hiddenLifecycle?.closed &&
-      this.state.instances.get(previousOverlayId)?.visible === false
+      hiddenLifecycle?.visibilityChanges === hiddenAtChange
     ) {
       this.notifyListeners({ type: 'HIDE', id: previousOverlayId });
     }
