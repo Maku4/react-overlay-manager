@@ -209,6 +209,9 @@ function handleClick() {
 | `getInstance`       | `getInstance(id)`        | Returns the runtime instance (`{ id, props, visible, ... }`) or `undefined`. Its `close` accepts the result type of any registry entry; it is not narrowed by the ID. See [Results and cancellation](#results-and-cancellation).               |
 | `getInstancesByKey` | `getInstancesByKey(key)` | Returns every instance opened from one registry key.                                                                                                                                                                                           |
 | `getOpenCount`      | `getOpenCount()`         | Number of overlays in the stack, including hidden ones and ones still exiting.                                                                                                                                                                 |
+| `subscribe`         | `subscribe(listener)`    | Subscribes to manager events (`OPEN`, `SHOW`, `HIDE`, `UPDATE`, `REMOVE`) and returns an unsubscribe function.                                                                                                                                 |
+
+Listeners passed to `subscribe()` run synchronously in subscription order, so an earlier listener can change the manager's state before a later listener receives the same event. After an open or close, the manager skips its own follow-up `HIDE` or `SHOW` for an overlay when a listener of the preceding event already changed that overlay's visibility, closed it or replaced it, while still emitting `SHOW` for an overlay restored by a close even if a listener removed or reopened the closed ID.
 
 ### Injected overlay props
 
@@ -385,7 +388,7 @@ Pass `zIndexStrategy="visible"` on `<OverlayManager>` when your app has its own 
 - Each container gets `zIndexBase` plus the number of visible or closing overlays below it in the stack. Hidden overlays take no step, and a closing overlay keeps its step until its exit finishes.
 - A container's `z-index` can change while it is open when an overlay below it is hidden, shown or removed.
 - With the default `'hide-previous'`, the single visible overlay sits at `zIndexBase` when no visible or closing overlay is below it (closing a hidden overlay with a delayed exit temporarily raises the ones above it until it is removed).
-- Known limitation: an overlay that was just covered and the overlay that covered it get the same `z-index`. In one portal target, DOM order still draws the new overlay on top. If they render into different portal targets and the new overlay's target comes earlier in the DOM, the covered overlay is drawn above the new one while it plays a hide animation. Use the default `'stack-index'` strategy, one portal target, or no hide animation in that setup.
+- Known limitation: an overlay that was just covered and the overlay that covered it get the same `z-index` when no visible or closing overlay sits between them in the stack. In one portal target, DOM order still draws the new overlay on top. If they render into different portal targets and the new overlay's target comes earlier in the DOM, the covered overlay is drawn above the new one while it plays a hide animation. Use the default `'stack-index'` strategy, one portal target, or no hide animation in that setup.
 
 Under either strategy, visible overlays opened with `'stack'` or `stayVisibleWhenCovered` get increasing `z-index` values in open order, so a later overlay is drawn above an earlier `stayVisibleWhenCovered` overlay unless that overlay uses its own `portalTarget` layer.
 
