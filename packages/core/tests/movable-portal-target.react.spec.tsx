@@ -144,7 +144,7 @@ describe('createMovablePortalTarget with OverlayManager', () => {
   // target (along the overlay's React tree) and once more from the outer
   // portal container, starting at the React element that hosts the target.
   // Shared ancestors of OverlayManager and the host see the click twice.
-  // This pins the behaviour of React 18.3 and 19 so a change is noticed.
+  // This pins the behaviour of the installed React so a change is noticed.
   it('dispatches a hosted click to the overlay tree and again to the host tree', async () => {
     const overlays = createOverlayManager({ counter: Counter });
     const target = newTarget();

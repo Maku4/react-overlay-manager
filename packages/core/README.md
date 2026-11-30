@@ -448,7 +448,7 @@ Rules:
 - **Latest mount wins.** Mounts stack: calling `target.mountIn(hostB)` while `hostA` is active moves `target.element` to the end of `hostB`.
 - **Release is idempotent.** Calling the same release function again does nothing and does not disturb mounts created after it.
 - **What release restores to.** Releasing a mount that is no longer the latest removes it from the stack and leaves `target.element` where it is. Releasing the latest mount moves `target.element` to the end of the most recent remaining active mount whose host is still in a document (`isConnected`), or back to `home` if none remains.
-- **`home` default.** When `home` is omitted, it defaults to the `body` of the element's document (`document.body` in the main document), read on each return. When `home` is provided, `target.element` is created in `home.ownerDocument` and attached to `home`, so an element in another document such as an iframe works.
+- **`home` default.** When `home` is omitted, it defaults to the `body` of the document the target was created in, read on each return. A mount in another document does not change it. When `home` is provided, `target.element` is created in `home.ownerDocument` and attached to `home`, so an element in another document such as an iframe works.
 - **SSR.** Without `home` and without a global `document` (as during server rendering), `target.element` is `null` and `target.mountIn()` returns a no-op release function. A module-scope call is safe on the server because it holds no shared state; the browser bundle creates its own element. Passing `portalTarget: null` to `open()` renders nothing for that overlay.
 
 Things to know:
