@@ -19,7 +19,7 @@ A type-safe overlay system for React 18 and 19 with optional DevTools.
 - [Exit behavior and animations](#exit-behavior-and-animations)
 - [Stacking behavior](#stacking-behavior)
   - [Non-modal overlays](#non-modal-overlays)
-  - [Movable portal targets](#movable-portal-targets)
+  - [Hosting stay-visible overlays](#hosting-stay-visible-overlays)
 - [DevTools](#devtools)
 - [Examples](#examples)
   - [CSS transitions](#css-transitions)
@@ -27,6 +27,7 @@ A type-safe overlay system for React 18 and 19 with optional DevTools.
 - [TypeScript guide](#typescript-guide)
   - [`PromiseWithId`](#promisewithid)
   - [Results and cancellation](#results-and-cancellation)
+  - [Upgrading from 0.6](#upgrading-from-06)
   - [Upgrading from 0.5](#upgrading-from-05)
   - [Upgrading from 0.4](#upgrading-from-04)
   - [Compile-time errors for wrong props](#compile-time-errors-for-wrong-props)
@@ -94,6 +95,8 @@ export const ConfirmDialog = defineOverlay<ConfirmDialogProps, boolean>(
 ```
 
 The function passed to `defineOverlay` must return a JSX element. To render nothing while hidden, return an empty element such as `<></>` instead of `null`.
+
+`defineOverlay(component, defaults?)` also accepts an optional second argument with default `open()` options for that component (`OverlayDefaultOptions`: any manager option except `id`), such as `{ stayVisibleWhenCovered: true }` or `{ exitDuration: 0 }`. Options passed to `open()` win over `defineOverlay()` defaults, and `defineOverlay()` defaults win over the manager's defaults. See [`defineOverlay()` defaults](#defineoverlay-defaults).
 
 ### 2. Create a manager
 
@@ -229,14 +232,14 @@ The manager passes these props to every overlay component.
 
 ### `<OverlayManager />` props
 
-| Prop                  | Type                           | Default                       | Purpose                                                                                                                                                                                                                                                         |
-| :-------------------- | :----------------------------- | :---------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `manager`             | `OverlayManagerCore`           | Required                      | The manager from `createOverlayManager`, or the shared `overlays`.                                                                                                                                                                                              |
-| `zIndexBase`          | `number`                       | `100`                         | Starting `z-index` for overlay containers. Each container's value is derived from this using `zIndexStrategy`.                                                                                                                                                  |
-| `zIndexStrategy`      | `'stack-index'` \| `'visible'` | `'stack-index'`               | How container `z-index` values are assigned from `zIndexBase`. `'stack-index'` adds the overlay's position in the stack, counting hidden overlays. `'visible'` counts only visible or closing overlays below it. See [Non-modal overlays](#non-modal-overlays). |
-| `defaultExitDuration` | `number` \| `null`             | `undefined`                   | Fallback exit timer in milliseconds. `0` removes immediately. `null` disables the timer.                                                                                                                                                                        |
-| `portalTarget`        | `HTMLElement` \| `null`        | `document.body` on the client | Default portal element for overlays opened after this value is applied. `open()` can override it per overlay.                                                                                                                                                   |
-| `stackingBehavior`    | `'stack'` \| `'hide-previous'` | `'hide-previous'`             | Default stacking mode. `open()` can override it per overlay.                                                                                                                                                                                                    |
+| Prop                  | Type                           | Default                       | Purpose                                                                                                                                                                                                                                                                                                                                  |
+| :-------------------- | :----------------------------- | :---------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `manager`             | `OverlayManagerCore`           | Required                      | The manager from `createOverlayManager`, or the shared `overlays`.                                                                                                                                                                                                                                                                       |
+| `zIndexBase`          | `number`                       | `100`                         | Starting `z-index` for overlay containers. Each container's value is derived from this using `zIndexStrategy`.                                                                                                                                                                                                                           |
+| `zIndexStrategy`      | `'stack-index'` \| `'visible'` | `'stack-index'`               | How container `z-index` values are assigned from `zIndexBase`. `'stack-index'` adds the overlay's position in the stack, counting hidden overlays. `'visible'` counts only visible or closing overlays below it. See [Non-modal overlays](#non-modal-overlays).                                                                          |
+| `defaultExitDuration` | `number` \| `null`             | `undefined`                   | Fallback exit timer in milliseconds. `0` removes immediately. `null` disables the timer. `open()` and `defineOverlay()` can override it per overlay.                                                                                                                                                                                     |
+| `portalTarget`        | `HTMLElement` \| `null`        | `document.body` on the client | Default portal element for overlays opened after this value is applied. `open()` and `defineOverlay()` can override it per overlay. `stayVisibleWhenCovered` overlays render into the manager's stay-visible container instead, which sits here (or in `document.body` when this is `null`) while no `<StayVisibleOverlays />` hosts it. |
+| `stackingBehavior`    | `'stack'` \| `'hide-previous'` | `'hide-previous'`             | Default stacking mode. `open()` and `defineOverlay()` can override it per overlay.                                                                                                                                                                                                                                                       |
 
 `<OverlayManager>` renders nothing on the server and on the first client render. Overlays appear after it mounts.
 
@@ -244,16 +247,47 @@ The manager passes these props to every overlay component.
 
 The second argument to `open()` holds the component's props plus these options:
 
-| Option                   | Type                           | Purpose                                                                                                                                  |
-| :----------------------- | :----------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                     | `OverlayId`                    | Explicit ID. If omitted, the manager generates one.                                                                                      |
-| `exitDuration`           | `number` \| `null`             | Exit timer for this overlay. `0` removes immediately. `null` disables the timer.                                                         |
-| `portalTarget`           | `HTMLElement` \| `null`        | Portal element for this overlay. `null` renders nothing for it. See [Movable portal targets](#movable-portal-targets).                   |
-| `stackingBehavior`       | `'stack'` \| `'hide-previous'` | Stacking mode for this overlay.                                                                                                          |
-| `stayVisibleWhenCovered` | `boolean`                      | Keeps this overlay visible when a later `'hide-previous'` overlay opens. Default `false`. See [Non-modal overlays](#non-modal-overlays). |
-| `containerPointerEvents` | `'auto'` \| `'none'`           | `pointer-events` of this overlay's container while it is visible. Default `'auto'`. See [Non-modal overlays](#non-modal-overlays).       |
+| Option                   | Type                           | Purpose                                                                                                                                                                                                                                                                                                                                                                        |
+| :----------------------- | :----------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                     | `OverlayId`                    | Explicit ID. If omitted, the manager generates one.                                                                                                                                                                                                                                                                                                                            |
+| `exitDuration`           | `number` \| `null`             | Exit timer for this overlay. `0` removes immediately. `null` disables the timer.                                                                                                                                                                                                                                                                                               |
+| `portalTarget`           | `HTMLElement` \| `null`        | Portal element for this overlay. `null` renders nothing for it. Passing `portalTarget` (including `null`) also keeps a `stayVisibleWhenCovered` overlay out of the stay-visible container so it never moves into `<StayVisibleOverlays />`. Fixed when the overlay opens.                                                                                                      |
+| `stackingBehavior`       | `'stack'` \| `'hide-previous'` | Stacking mode for this overlay.                                                                                                                                                                                                                                                                                                                                                |
+| `stayVisibleWhenCovered` | `boolean`                      | Keeps this overlay visible when a later `'hide-previous'` overlay opens. Default `false`. When `true`, also defaults `containerPointerEvents` to `'none'` and renders into the manager's stay-visible container unless an explicit `portalTarget` is given. See [Non-modal overlays](#non-modal-overlays) and [Hosting stay-visible overlays](#hosting-stay-visible-overlays). |
+| `containerPointerEvents` | `'auto'` \| `'none'`           | `pointer-events` of this overlay's container while it is visible. Defaults to `'none'` when `stayVisibleWhenCovered` is `true`, otherwise `'auto'`. See [Non-modal overlays](#non-modal-overlays).                                                                                                                                                                             |
 
 These option names are reserved. A component prop with one of these names is not passed to the component, even when the types match and the call compiles.
+
+### `defineOverlay()` defaults
+
+`defineOverlay(component, defaults?)` accepts an optional `OverlayDefaultOptions` object containing any manager option of `open()` except `id` (`exitDuration`, `portalTarget`, `stackingBehavior`, `stayVisibleWhenCovered`, `containerPointerEvents`):
+
+```tsx
+export const NotesPanel = defineOverlay<NotesPanelProps, void>(NotesPanelView, {
+  stayVisibleWhenCovered: true,
+  stackingBehavior: 'stack',
+});
+```
+
+- Defaults apply whether the component is opened by its registry key or passed directly to `open()`.
+- Precedence is `open()` options > `defineOverlay()` defaults > `<OverlayManager>` / manager defaults.
+- An option set to `undefined` counts as omitted and falls through to the next level; `null` and `false` are explicit values.
+- Defaults are keyed by the component returned from `defineOverlay()`. Wrapping that returned component (for example with `memo()` or `React.lazy()`) produces a different reference and drops the defaults. Keep `memo()` inside the overlay component instead of outside `defineOverlay()`.
+
+### `<StayVisibleOverlays />` props
+
+`<StayVisibleOverlays />` marks where the manager's stay-visible container renders while a covering host is open. See [Hosting stay-visible overlays](#hosting-stay-visible-overlays).
+
+| Prop        | Type                                             | Default                   | Purpose                                                                                                                                                                  |
+| :---------- | :----------------------------------------------- | :------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `active`    | `boolean`                                        | `true`                    | Set to `false` to stop hosting. Inside a managed overlay, `true` still hosts only while that overlay is visible and not closing.                                         |
+| `manager`   | `OverlayManagerCore`                             | Enclosing overlay manager | Manager whose stay-visible overlays this element hosts. Optional inside an overlay rendered by `<OverlayManager>`; required elsewhere (warns in development if omitted). |
+| `className` | `string`                                         | `undefined`               | Class name on the rendered `<div>`.                                                                                                                                      |
+| `style`     | `CSSProperties`                                  | `{ display: 'contents' }` | Merged over `display: contents`.                                                                                                                                         |
+| `id`        | `string`                                         | `undefined`               | `id` attribute on the rendered `<div>`.                                                                                                                                  |
+| `data-*`    | `string` \| `number` \| `boolean` \| `undefined` | —                         | Forwarded `data-*` attributes on the rendered `<div>`.                                                                                                                   |
+
+The package also exports `STAY_VISIBLE_OVERLAYS_ATTRIBUTE` (`'data-stay-visible-overlays'`), the attribute placed on the manager's stay-visible container so apps can identify events coming from hosted overlays.
 
 ---
 
@@ -288,14 +322,15 @@ Return primitives or stable references from the selector. A selector that builds
 
 `close()` resolves the promise, sets `visible` to `false` and keeps the overlay mounted until one of these happens first:
 
-1. A `transitionend` or `animationend` event reaches the container `<div>` the manager renders around your component. Events from nested elements bubble up to it.
+1. A `transitionend` or `animationend` event reaches the container `<div>` the manager renders around your component. Events from nested elements bubble up to it (events from a hosted stay-visible overlay inside a host overlay are ignored).
 2. The exit timer runs out.
 3. Your component calls `onExitComplete()`. Animation libraries such as Framer Motion need this.
 
 The exit timer comes from the first of these that is set:
 
 1. `exitDuration` passed to `open()`. `null` disables the timer for that overlay.
-2. `defaultExitDuration` on `<OverlayManager>`.
+2. `exitDuration` in `defineOverlay()` defaults. `null` disables the timer for that overlay.
+3. `defaultExitDuration` on `<OverlayManager>`.
 
 > **Warning:** With no exit timer, no CSS transition or animation and no `onExitComplete()` call, the overlay becomes invisible after `close()` but stays in the DOM and in the stack.
 
@@ -305,7 +340,7 @@ Redundant events and calls are safe. The overlay is removed once. `onExitComplet
 
 ## Stacking behavior
 
-The stacking mode is taken from `open()` options first, then the `<OverlayManager>` prop, then the default `'hide-previous'`.
+The stacking mode is taken from `open()` options first, then `defineOverlay()` defaults, then the `<OverlayManager>` prop, then the default `'hide-previous'`.
 
 | Behavior                    | Effect                                                                                                                      | Typical use                                 |
 | :-------------------------- | :-------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------ |
@@ -337,10 +372,11 @@ The manager remembers which overlay each `'hide-previous'` open hid and shows it
 
 ### Non-modal overlays
 
-A non-modal overlay, such as a floating panel you use while other overlays come and go, usually needs two options:
+A non-modal overlay, such as a floating panel that stays open while other overlays come and go, needs `stayVisibleWhenCovered: true` (typically set once in `defineOverlay()`):
 
-- `stayVisibleWhenCovered: true` keeps this overlay visible when a later `'hide-previous'` overlay opens. That later open hides the nearest overlay below it that is not closing and was not opened with `stayVisibleWhenCovered`, or nothing. Its own `stackingBehavior` still decides what it hides when it opens, so pass `stackingBehavior: 'stack'` if it should leave earlier overlays visible too. `hide()`, `close()`, `closeAll()` and DevTools actions still apply to it.
-- `containerPointerEvents: 'none'` lets clicks pass through the full-viewport container the manager renders around a visible overlay, so the page and overlays below stay clickable. Set `pointer-events: auto` on the overlay's own interactive element. Hidden or closing containers ignore the pointer either way.
+- `stayVisibleWhenCovered: true` keeps this overlay visible when a later `'hide-previous'` overlay opens. That later open hides the nearest overlay below it that is not closing and was not opened with `stayVisibleWhenCovered`, or nothing. Its own `stackingBehavior` still decides what it hides when it opens, so set `stackingBehavior: 'stack'` if opening it should leave earlier overlays visible too. `hide()`, `close()`, `closeAll()` and DevTools actions still apply to it.
+- With `stayVisibleWhenCovered: true`, `containerPointerEvents` defaults to `'none'`, so clicks pass through the full-viewport container around the visible overlay and the page and overlays below stay clickable. Set `pointer-events: auto` on the overlay's own interactive element (or pass `containerPointerEvents: 'auto'` if the container should block pointer events). Hidden or closing containers ignore the pointer either way.
+- Unless an explicit `portalTarget` (including `null`) is given, `stayVisibleWhenCovered: true` renders the overlay into a stay-visible container owned by the manager instead of the default portal target. While no `<StayVisibleOverlays />` hosts it, that container sits in the manager's default portal target (`document.body` when `defaultPortalTarget` is `null`) with `display: contents`.
 
 ```tsx
 const FloatingPanel = defineOverlay<{ title: string }>(
@@ -356,26 +392,20 @@ const FloatingPanel = defineOverlay<{ title: string }>(
       }}
     >
       <h2>{title}</h2>
-      <button onClick={() => close()}>Close</button>
+      <button type="button" onClick={() => close()}>
+        Close
+      </button>
     </aside>
-  )
+  ),
+  {
+    stayVisibleWhenCovered: true,
+    stackingBehavior: 'stack',
+    exitDuration: 0,
+  }
 );
 
-// <body>
-//   <div id="root"></div>
-//   <div id="panel-layer" style="position: fixed; inset: 0; z-index: 1000; pointer-events: none"></div>
-// </body>
-const panelLayer = document.getElementById('panel-layer');
-
 // The panel stays open while the user keeps working on the page
-overlayManager.open(FloatingPanel, {
-  title: 'Notes',
-  stackingBehavior: 'stack',
-  stayVisibleWhenCovered: true,
-  containerPointerEvents: 'none',
-  portalTarget: panelLayer,
-  exitDuration: 0,
-});
+overlayManager.open(FloatingPanel, { title: 'Notes' });
 
 // A later full-screen overlay leaves the panel visible. With the default
 // 'hide-previous' it hides the nearest overlay below the panel, if any.
@@ -391,72 +421,86 @@ Pass `zIndexStrategy="visible"` on `<OverlayManager>` when your app has its own 
 - With the default `'hide-previous'`, the single visible overlay sits at `zIndexBase` when no visible or closing overlay is below it (closing a hidden overlay with a delayed exit temporarily raises the ones above it until it is removed).
 - Known limitation: an overlay that was just covered and the overlay that covered it get the same `z-index` when no visible or closing overlay sits between them in the stack. In one portal target, DOM order still draws the new overlay on top. When they render into different portal targets in the same stacking context and the new overlay's target comes earlier in the DOM, the covered overlay is drawn above the new one while it plays a hide animation; use the default `'stack-index'` strategy, one portal target, or no hide animation in that setup. (If a portal target sits inside a parent with its own stacking context, that parent's `z-index` decides paint order under either strategy.)
 
-Under either strategy, visible overlays opened with `'stack'` or `stayVisibleWhenCovered` get increasing `z-index` values in open order, so a later overlay is drawn above an earlier `stayVisibleWhenCovered` overlay unless that overlay uses its own `portalTarget` layer.
+Under either strategy, when no `<StayVisibleOverlays />` hosts the stay-visible container, visible overlays opened with `'stack'` or `stayVisibleWhenCovered` get increasing `z-index` values in open order (the stay-visible container uses `display: contents`, so it creates no stacking context at home). A later overlay therefore draws above an earlier `stayVisibleWhenCovered` overlay unless the later overlay hosts stay-visible overlays with [`<StayVisibleOverlays />`](#hosting-stay-visible-overlays), or the stay-visible overlay opts out of hosting with its own higher-`z-index` `portalTarget` layer.
 
-A `portalTarget` layer for a `stayVisibleWhenCovered` overlay must be a direct child of `<body>`, or of an element without its own stacking context, with a `z-index` higher than `zIndexBase` plus the maximum stack depth you expect (or the number of overlays visible or closing at once with `zIndexStrategy="visible"`). If the layer element is missing, `portalTarget` is `null` and nothing renders for that overlay.
+If you opt out with a dedicated `portalTarget` layer, that layer must be a direct child of `<body>`, or of an element without its own stacking context, with a `z-index` higher than `zIndexBase` plus the maximum stack depth you expect (or the number of overlays visible or closing at once with `zIndexStrategy="visible"`). If the layer element is missing, `portalTarget` is `null` and nothing renders for that overlay. An inline popup inside a later overlay belongs to that overlay's stacking context, so it cannot be drawn between that overlay and a panel layered above it on `<body>`; use [`<StayVisibleOverlays />`](#hosting-stay-visible-overlays) when the panel needs to paint inside the later overlay's stacking context instead.
 
-An inline popup inside a later overlay belongs to that overlay's stacking context, so it cannot be drawn between that overlay and a panel layered above it. Render such popups in a layer above the panel, or move the panel's portal target into the later overlay while it is open with [`createMovablePortalTarget`](#movable-portal-targets).
+### Hosting stay-visible overlays
 
-### Movable portal targets
+When a `stayVisibleWhenCovered: true` overlay (such as a floating preview or helper panel) must stay usable while a modal dialog covers it — including a native `<dialog>` in the top layer or a dialog with its own stacking context — place `<StayVisibleOverlays />` inside the host dialog, usually once in your shared dialog shell, outside any `<form>`. Keep `<OverlayManager>` mounted once per app.
 
-When a floating overlay (such as a helper panel opened with `stayVisibleWhenCovered: true`) must stay usable while a modal dialog is open above it, putting the panel on a higher `z-index` layer on `<body>` also draws it above popups opened inside that dialog. To paint inside the modal dialog's stacking context — above the dialog, yet below the dialog's own popups — the overlay's portal container has to move into the dialog's DOM. Changing an overlay's `portalTarget` would remount it and lose its state.
-
-`createMovablePortalTarget(home?)` creates one stable `<div>` attached to `home` and returns a `MovablePortalTarget`:
-
-- `target.element`: the `HTMLElement | null` to pass once as `portalTarget`. It stays the same DOM node for the lifetime of the target.
-- `target.mountIn(host)`: moves `target.element` to the end of `host` and returns a release function (`MovablePortalTargetRelease`) that puts it back. Moves use `Element.prototype.moveBefore` when the browser supports it and the move is allowed (which keeps focus and iframe state), falling back to `appendChild`. Either way, React keeps the state and DOM nodes of everything rendered into `target.element`.
+While the host is active, the manager moves its stay-visible container (`<div data-stay-visible-overlays="">`) into `<StayVisibleOverlays />` without remounting the hosted overlays or losing their state. Hosted overlays then paint inside the host's stacking context (above its content and below its inline popups, depending on placement and the host's CSS) and return home when the host stops hosting.
 
 ```tsx
-import { useCallback, useRef, type ReactNode } from 'react';
 import {
-  createMovablePortalTarget,
-  type MovablePortalTargetRelease,
+  defineOverlay,
+  StayVisibleOverlays,
 } from '@react-overlay-manager/core';
-import { overlayManager } from './services/overlayManager';
-import { FloatingPanel } from './components/FloatingPanel';
 
-export const floatingTarget = createMovablePortalTarget();
+export const ScanPreview = defineOverlay<{ documentContent: string }, void>(
+  ({ documentContent, visible, close }) => (
+    <aside
+      aria-label="Scan preview"
+      hidden={!visible}
+      style={{
+        position: 'fixed',
+        right: 16,
+        bottom: 16,
+        pointerEvents: 'auto',
+      }}
+    >
+      <pre>{documentContent}</pre>
+      <button type="button" onClick={() => close()}>
+        Close
+      </button>
+    </aside>
+  ),
+  { stayVisibleWhenCovered: true, stackingBehavior: 'stack' }
+);
 
-// Open the floating overlay once with the target's element
-overlayManager.open(FloatingPanel, {
-  title: 'Notes',
-  stackingBehavior: 'stack',
-  stayVisibleWhenCovered: true,
-  containerPointerEvents: 'none',
-  portalTarget: floatingTarget.element,
-  exitDuration: 0,
-});
+// Place once in your shared dialog shell, outside any <form>
+export const EditDialog = defineOverlay<object, void>(({ close }) => (
+  <dialog open>
+    <form>
+      {/* dialog fields */}
+      <button type="button" onClick={() => close()}>
+        Done
+      </button>
+    </form>
+    <StayVisibleOverlays />
+  </dialog>
+));
 
-// Mount the target on a modal dialog while it is open, then release it
-export function ModalDialog({ children }: { children: ReactNode }) {
-  const releaseRef = useRef<MovablePortalTargetRelease | null>(null);
-  const dialogRef = useCallback((node: HTMLDivElement | null) => {
-    releaseRef.current?.();
-    releaseRef.current = node ? floatingTarget.mountIn(node) : null;
-  }, []);
-
-  return (
-    <div role="dialog" aria-modal="true" ref={dialogRef}>
-      {children}
-    </div>
-  );
-}
+overlayManager.open('scanPreview', { documentContent });
 ```
 
-Rules:
+How hosting works:
 
-- **Latest mount wins.** Mounts stack: calling `target.mountIn(hostB)` while `hostA` is active moves `target.element` to the end of `hostB`.
-- **Release is idempotent.** Calling the same release function again does nothing and does not disturb mounts created after it.
-- **What release restores to.** Releasing a mount that is no longer the latest removes it from the stack and leaves `target.element` where it is. Releasing the latest mount moves `target.element` to the end of the most recent remaining active mount whose host is still in a document (`isConnected`), or back to `home` if none remains.
-- **`home` default.** When `home` is omitted, it defaults to the `body` of the document the target was created in, read on each return. A mount in another document does not change it. When `home` is provided, `target.element` is created in `home.ownerDocument` and attached to `home`, so an element in another document such as an iframe works.
-- **SSR.** Without `home` and without a global `document` (as during server rendering), `target.element` is `null` and `target.mountIn()` returns a no-op release function. A module-scope call is safe on the server because it holds no shared state; the browser bundle creates its own element. Passing `portalTarget: null` to `open()` renders nothing for that overlay.
+- **Automatic inside managed overlays.** Inside an overlay rendered by `<OverlayManager>`, `<StayVisibleOverlays />` reads that overlay's manager automatically and hosts only while the host overlay is visible and not closing. As soon as the host closes (`close()`), is hidden (`hide()`), or is covered by another `'hide-previous'` overlay, the container moves out; when the host becomes visible again, it hosts again. Pass `active={false}` to turn hosting off while the host remains visible.
+- **Hosts not rendered by this manager.** Outside a managed overlay (for example a dialog rendered directly by your app or another library), pass `manager` and optionally `active`:
+
+  ```tsx
+  <dialog open={isOpen}>
+    <Form />
+    <StayVisibleOverlays manager={overlayManager} active={isOpen} />
+  </dialog>
+  ```
+
+  Without `manager` outside a managed overlay, `<StayVisibleOverlays />` hosts nothing and warns in development. Inside a managed overlay, passing a different `manager` hosts that manager's stay-visible overlays, still gated by the enclosing overlay's visibility and closing state.
+
+- **Multiple hosts.** Several hosts may render `<StayVisibleOverlays />`. The one activated last wins. When it stops hosting, the container moves to the most recent remaining active host still in the document, or back home to `manager.defaultPortalTarget` (`document.body` if `defaultPortalTarget` is `null`).
+- **Focus and state preservation.** Hosted overlays never remount when moved. Moves use `Element.prototype.moveBefore` when the browser supports it and the move is allowed (preserving focus and iframe state); otherwise they fall back to `appendChild` and restore focus to the previously focused element inside the container (`{ preventScroll: true }`).
+- **Opting out.** Passing an explicit `portalTarget` (including `null`) to `open()` or `defineOverlay()` keeps that overlay out of the stay-visible container so it stays in that target and never moves into `<StayVisibleOverlays />`.
+- **Self-hosting is ignored.** An overlay rendered in the stay-visible container cannot host it, so `<StayVisibleOverlays />` inside a stay-visible overlay does nothing.
+- **SSR.** Nothing is created on the server and `<StayVisibleOverlays />` touches no DOM during server rendering, so hydration matches. The stay-visible container is created lazily on the client at the first `open()` of a `stayVisibleWhenCovered: true` overlay (without an explicit `portalTarget`) and immediately moves into any already-active `<StayVisibleOverlays />`.
 
 Things to know:
 
-- **Event dispatch across nested portals.** React attaches event listeners to every portal container. When `target.element` is hosted inside the DOM of another React portal, a single event in the hosted overlay is dispatched once along the overlay's own React tree (through `<OverlayManager>`) and once more from the outer portal container starting at the React element hosting `target.element`. Only React ancestors shared by both `<OverlayManager>` and the host see the event twice. The test suite (run on React 19.3.0) pins this for a click inside the hosted overlay: the overlay's own handler, an ancestor of `<OverlayManager>` and an ancestor of the portaled host each run once, while a shared ancestor of both runs twice.
-- **Mount on the dialog element, outside any `<form>`.** Because `target.element` becomes a real DOM descendant of `host`, an untyped `<button>` inside a hosted overlay submits a surrounding `<form>` if the target is mounted inside that form.
-- **Release before the host detaches.** Release from a ref callback when it receives `null` (as above) or from a `useLayoutEffect` cleanup keyed on the host element. A late release is still safe: releasing after `host` or `home` has been removed from the document does not throw and moves `target.element` back to the previous connected host or `home`.
-- **Later insertions land after the target.** `mountIn(host)` moves `target.element` to the end of `host` once and does not reposition it afterward, so nodes inserted at the end of `host` after the mount (such as popups or conditional trailing children React renders into `host`) land after `target.element` in DOM order.
+- **Opening a stay-visible overlay while a host is open.** A stay-visible overlay still follows its own `stackingBehavior`. If opened with the default `'hide-previous'` while a host overlay is open, it hides that host, which stops hosting it. Open it with `stackingBehavior: 'stack'` (or set `stackingBehavior: 'stack'` in `defineOverlay()`) when it can open while a host is open.
+- **Place `<StayVisibleOverlays />` outside any `<form>`.** Because the stay-visible container becomes a real DOM descendant of the slot element, an untyped `<button>` in a hosted overlay submits a surrounding `<form>` if `<StayVisibleOverlays />` sits inside that form.
+- **Host sizing, `transform` and `overflow: hidden`.** Each overlay container is `position: fixed; top: 0; left: 0; width: 100%; height: 100%`. A host that is small, has `transform`, or sets `overflow: hidden` changes the containing block or clips fixed-position hosted overlays. Hosting suits full-viewport hosts.
+- **Event dispatch across nested portals.** React attaches event listeners to every portal container. When the stay-visible container is hosted inside another portal's DOM, a single event in a hosted overlay is dispatched along the overlay's own React tree (through `<OverlayManager>`) and again from the outer portal container starting at the React element hosting it. Only React ancestors common to both `<OverlayManager>` and the host see the event twice. The test suite (run on React 19.3.0) pins this for a click inside the hosted overlay: the overlay's own handler, an ancestor of `<OverlayManager>` and an ancestor of the portaled host each run once, while a shared ancestor of both runs twice. Use the exported `STAY_VISIBLE_OVERLAYS_ATTRIBUTE` constant (`'data-stay-visible-overlays'`) to recognize events from hosted overlays, for example ``target.closest(`[${STAY_VISIBLE_OVERLAYS_ATTRIBUTE}]`)``. (`<OverlayManager>` already ignores `transitionend` and `animationend` from hosted overlays so they do not end the host's exit.)
+- **`defineOverlay()` defaults and wrappers.** Defaults passed to `defineOverlay(Component, defaults)` are keyed by the component returned from `defineOverlay()`. Wrap with `memo()` inside the overlay component, not outside `defineOverlay()` — wrapping the returned component (for example with `memo()` or `React.lazy()`) drops the defaults.
 
 ---
 
@@ -603,6 +647,13 @@ else discard();
 
 Inside an overlay, the injected `close` only accepts that overlay's result type. Outside an overlay, `getInstancesByKey(key)` returns instances whose `close` checks the result type of that registry entry. `getInstance(id)` is typed for any overlay in the manager, because an ID does not record which overlay it belongs to. In a registry with different result types, its `close` accepts the result type of any entry. Prefer the injected `close` or `getInstancesByKey(key)` when the result value matters.
 
+### Upgrading from 0.6
+
+In 0.7, `stayVisibleWhenCovered: true` changes two defaults:
+
+- **`containerPointerEvents` now defaults to `'none'`** (previously `'auto'`). An app that used `stayVisibleWhenCovered: true` without setting `containerPointerEvents` must set `pointer-events: auto` on the overlay's interactive element (or pass `containerPointerEvents: 'auto'` to keep the previous blocking container).
+- **Stay-visible container by default.** Unless an explicit `portalTarget` (including `null`) is passed, a `stayVisibleWhenCovered: true` overlay now renders into a stay-visible container owned by the manager (`<div data-stay-visible-overlays="" style="display: contents">`) instead of directly into `defaultPortalTarget`. Pass `portalTarget` explicitly to opt out.
+
 ### Upgrading from 0.5
 
 In 0.6, two new `open()` options are reserved, `OverlayInstance` has two new required fields and stacking and exit edge cases are stricter.
@@ -684,6 +735,8 @@ export const overlayManager = createOverlayManager({
   <OverlayManager manager={overlayManager} />
 </Suspense>
 ```
+
+Because `React.lazy()` returns a wrapper component, `defineOverlay()` defaults set inside a lazy module are not read when `open()` runs; pass those options to `open()` instead.
 
 ### Using `open()` without `await`
 
@@ -784,13 +837,14 @@ What `open()` does with an existing ID depends on the overlay's state:
 
 ## SSR and Next.js
 
-`<OverlayManager>` and `<OverlayManagerDevtools>` use hooks and browser APIs, so render them from a client component. In the Next.js App Router, that file must start with the `'use client'` directive.
+`<OverlayManager>`, `<StayVisibleOverlays>` and `<OverlayManagerDevtools>` use hooks and browser APIs, so render them from a client component. In the Next.js App Router, that file must start with the `'use client'` directive.
 
 Follow these rules when rendering on the server:
 
 - Create the manager inside a provider with `useState`, not at module level. A module-level manager on the server is shared by every request.
 - Do not read `document`, `window` or `sessionStorage` during render. Read them in an effect.
 - `<OverlayManager>` renders nothing on the server and on the first client render, so hydration matches. Overlays appear after mount.
+- `<StayVisibleOverlays>` touches no DOM on the server. The manager's stay-visible container is created lazily on the client at the first `open()` of a `stayVisibleWhenCovered: true` overlay (without an explicit `portalTarget`).
 - DevTools also render closed on the server and restore a panel left open in the same browser tab after mount.
 
 ```tsx
