@@ -24,6 +24,7 @@ export {
 export type {
   AnyOverlayInstance,
   ComponentProps,
+  ContainerPointerEvents,
   InjectedOverlayProps,
   // Props/result helpers
   OpenOptions,

@@ -136,8 +136,28 @@ export type OpenOptions<P> = Prettify<
     portalTarget?: HTMLElement | null;
     /** Overrides the global stacking behavior for this specific overlay. */
     stackingBehavior?: StackingBehavior;
+    /**
+     * Keeps this overlay visible when a later overlay opens with
+     * `'hide-previous'`. That overlay hides the nearest overlay below this one
+     * instead. `hide()`, `close()` and `closeAll()` still apply.
+     * @default false
+     */
+    keepVisible?: boolean;
+    /**
+     * `pointer-events` of the full-viewport container the manager renders
+     * around this overlay while it is visible. With `'none'` the page under
+     * the container stays clickable, and the overlay opts its own interactive
+     * elements back in with `pointer-events: auto`.
+     * @default 'auto'
+     */
+    containerPointerEvents?: ContainerPointerEvents;
   }
 >;
+
+/**
+ * `pointer-events` value for the container of a visible overlay.
+ */
+export type ContainerPointerEvents = 'auto' | 'none';
 
 /**
  * A map of string keys to `OverlayComponent`s, defining the overlay registry.
@@ -173,6 +193,10 @@ export interface OverlayInstance<
   portalTarget: HTMLElement | null;
   /** The stacking behavior used for this specific overlay instance. */
   stackingBehavior: StackingBehavior;
+  /** Whether a later `'hide-previous'` overlay leaves this one visible. */
+  keepVisible: boolean;
+  /** `pointer-events` of the overlay's container while it is visible. */
+  containerPointerEvents: ContainerPointerEvents;
   manager: OverlayManagerCore<TRegistry>;
 }
 

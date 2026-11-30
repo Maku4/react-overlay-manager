@@ -7,6 +7,7 @@ import {
   type InjectedOverlayProps,
   type OverlayId,
   type PromiseWithId,
+  type ContainerPointerEvents,
 } from '../src';
 
 // This variable usage is just to keep the import, not actually used in tests
@@ -81,3 +82,29 @@ const EmptyOverlay: OverlayComponent<EmptyProps, void> = defineOverlay<
 const mgr2 = createOverlayManager({ empty: EmptyOverlay });
 const pEmpty = mgr2.open('empty'); // no options needed
 expectType<PromiseWithId<void>>(pEmpty);
+
+// 11) keepVisible and containerPointerEvents are manager options
+const p6 = overlays.open('confirm', {
+  message: 'panel',
+  keepVisible: true,
+  containerPointerEvents: 'none',
+});
+expectType<PromiseWithId<boolean | undefined>>(p6);
+const p7 = overlays.open('confirm', {
+  message: 'panel',
+  keepVisible: false,
+  containerPointerEvents: 'auto',
+});
+expectType<PromiseWithId<boolean | undefined>>(p7);
+expectError(overlays.open('confirm', { message: 'x', keepVisible: 'yes' }));
+expectError(
+  overlays.open('confirm', { message: 'x', containerPointerEvents: 'all' })
+);
+expectType<PromiseWithId<void>>(
+  mgr2.open('empty', { keepVisible: true, containerPointerEvents: 'none' })
+);
+
+// 12) The instance exposes both settings
+const instance = overlays.getInstance(p6.id)!;
+expectType<boolean>(instance.keepVisible);
+expectType<ContainerPointerEvents>(instance.containerPointerEvents);
