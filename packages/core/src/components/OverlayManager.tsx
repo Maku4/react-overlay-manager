@@ -5,7 +5,11 @@ import {
   getOverlayRenderKey,
   type OverlayManagerCore,
 } from '../manager/OverlayManagerCore';
-import type { OverlayRegistry, StackingBehavior } from '../types';
+import type {
+  OverlayRegistry,
+  StackingBehavior,
+  ZIndexStrategy,
+} from '../types';
 import { OverlayItem } from './OverlayItem';
 
 const DEFAULT_Z_INDEX_BASE = 100 as const;
@@ -16,6 +20,16 @@ const DEFAULT_Z_INDEX_BASE = 100 as const;
 export interface OverlayManagerProps<TRegistry extends OverlayRegistry> {
   manager: OverlayManagerCore<TRegistry>;
   zIndexBase?: number;
+  /**
+   * How container `z-index` values are assigned from `zIndexBase`.
+   * - `stack-index`: each container gets `zIndexBase` plus its position in the
+   *   stack, so hidden overlays raise the ones above them.
+   * - `visible`: each container gets `zIndexBase` plus the number of visible
+   *   or closing overlays below it, so the depth of hidden overlays does not
+   *   matter. A container's `z-index` can then change while it is open.
+   * @default 'stack-index'
+   */
+  zIndexStrategy?: ZIndexStrategy;
   /**
    * Default exit animation duration in milliseconds for all overlays.
    * - Set to a number to enable the fallback timer.
@@ -64,6 +78,7 @@ export function OverlayManager<TRegistry extends OverlayRegistry>({
   defaultExitDuration,
   portalTarget,
   stackingBehavior,
+  zIndexStrategy = 'stack-index',
 }: OverlayManagerProps<TRegistry>) {
   // Ensures we only attempt to portal on the client, preventing SSR issues.
   const [isMounted, setIsMounted] = useState(false);
@@ -81,10 +96,11 @@ export function OverlayManager<TRegistry extends OverlayRegistry>({
   }, [manager, defaultExitDuration, portalTarget, stackingBehavior]);
 
   const overlayStack = useOverlayStore(manager, (state) => state.overlayStack);
-  // A hidden overlay paints nothing, so it does not take a z-index step. A
-  // closing overlay keeps its step until its exit animation ends. The string
-  // keeps the selected value stable between unrelated state changes.
+  // With 'visible', a hidden overlay takes no z-index step and a closing one
+  // keeps its step until its exit ends. The string keeps the selected value
+  // stable between unrelated state changes.
   const zIndexSteps = useOverlayStore(manager, (state) => {
+    if (zIndexStrategy !== 'visible') return '';
     let step = 0;
     return state.overlayStack
       .map((id) => {
@@ -94,7 +110,8 @@ export function OverlayManager<TRegistry extends OverlayRegistry>({
         return own;
       })
       .join(',');
-  }).split(',');
+  });
+  const steps = zIndexSteps === '' ? null : zIndexSteps.split(',').map(Number);
 
   if (!isMounted || overlayStack.length === 0) {
     return null;
@@ -108,7 +125,7 @@ export function OverlayManager<TRegistry extends OverlayRegistry>({
           key={getOverlayRenderKey(manager, id)}
           id={id}
           manager={manager}
-          zIndex={zIndexBase + Number(zIndexSteps[index] ?? index)}
+          zIndex={zIndexBase + (steps?.[index] ?? index)}
         />
       ))}
     </>

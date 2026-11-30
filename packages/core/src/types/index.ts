@@ -161,6 +161,15 @@ export type OpenOptions<P> = Prettify<
 export type ContainerPointerEvents = 'auto' | 'none';
 
 /**
+ * How `<OverlayManager>` numbers overlay containers.
+ * - `'stack-index'`: `zIndexBase` plus the overlay's position in the stack.
+ *   Hidden overlays count.
+ * - `'visible'`: `zIndexBase` plus the number of visible or closing overlays
+ *   below it. Hidden overlays take no step.
+ */
+export type ZIndexStrategy = 'stack-index' | 'visible';
+
+/**
  * A map of string keys to `OverlayComponent`s, defining the overlay registry.
  */
 export type OverlayRegistry = Record<
