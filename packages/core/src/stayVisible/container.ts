@@ -48,7 +48,10 @@ export function getStayVisibleContainer(
   manager: StayVisibleHomeSource
 ): MovablePortalTarget | null {
   const entry = getEntry(manager);
-  if (entry.target) return entry.target;
+  if (entry.target) {
+    if (!entry.target.element?.isConnected) entry.target.settle();
+    return entry.target;
+  }
   if (typeof document === 'undefined') return null;
 
   const target = createMovablePortalTarget(() => manager.defaultPortalTarget);
@@ -99,6 +102,17 @@ export function hostStayVisibleContainer(
  */
 export function settleStayVisibleContainer(manager: object): void {
   entries.get(manager)?.target?.settle();
+}
+
+/**
+ * Takes an empty stay-visible container out of the document, so a manager
+ * that is no longer rendered leaves nothing behind. The next stay-visible
+ * `open()` or `settleStayVisibleContainer` puts it back.
+ * @internal
+ */
+export function parkStayVisibleContainer(manager: object): void {
+  const element = entries.get(manager)?.target?.element;
+  if (element && element.childNodes.length === 0) element.remove();
 }
 
 /**

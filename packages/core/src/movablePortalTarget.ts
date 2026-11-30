@@ -133,9 +133,16 @@ export function createMovablePortalTarget(
     settle,
     mountIn(host) {
       if (element.contains(host)) return () => {};
-      moveToEnd(host, element);
       const mount = { host };
       mounts.push(mount);
+      try {
+        // A host outside the document must not take the element from a
+        // connected one.
+        settle();
+      } catch (error) {
+        mounts.splice(mounts.indexOf(mount), 1);
+        throw error;
+      }
 
       return () => {
         const index = mounts.indexOf(mount);

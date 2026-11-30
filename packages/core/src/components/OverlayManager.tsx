@@ -11,6 +11,10 @@ import type {
   ZIndexStrategy,
 } from '../types';
 import { OverlayItem } from './OverlayItem';
+import {
+  parkStayVisibleContainer,
+  settleStayVisibleContainer,
+} from '../stayVisible/container';
 
 const DEFAULT_Z_INDEX_BASE = 100 as const;
 
@@ -97,6 +101,11 @@ export function OverlayManager<TRegistry extends OverlayRegistry>({
     }
     manager.stackingBehavior = stackingBehavior ?? 'hide-previous';
   }, [manager, defaultExitDuration, portalTarget, stackingBehavior]);
+
+  useEffect(() => {
+    settleStayVisibleContainer(manager);
+    return () => parkStayVisibleContainer(manager);
+  }, [manager]);
 
   const overlayStack = useOverlayStore(manager, (state) => state.overlayStack);
   // With 'visible', a hidden overlay takes no z-index step and a closing one

@@ -510,6 +510,31 @@ describe('stay-visible container layering at home', () => {
   });
 });
 
+describe('stay-visible container of a manager that is no longer rendered', () => {
+  it('leaves the document once it is empty and returns on the next open', async () => {
+    const manager = makeManager();
+    const view = render(<OverlayManager manager={manager} />);
+    await act(async () => {
+      manager.open('floating', { exitDuration: 0 });
+    });
+    const container = getStayVisibleContainer(manager)!.element!;
+    expect(container.isConnected).toBe(true);
+
+    await act(async () => {
+      manager.closeAll();
+    });
+    view.unmount();
+    expect(container.isConnected).toBe(false);
+
+    render(<OverlayManager manager={manager} />);
+    await act(async () => {
+      manager.open('floating', { exitDuration: 0 });
+    });
+    expect(container.isConnected).toBe(true);
+    expect(screen.getByTestId('Floating')).toBeTruthy();
+  });
+});
+
 describe('StayVisibleOverlays and React event dispatch', () => {
   // React listens on every portal container. When the stay-visible container
   // is inside the DOM of another portal, the native click is dispatched once

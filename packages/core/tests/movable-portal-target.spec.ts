@@ -131,6 +131,22 @@ describe('createMovablePortalTarget', () => {
     expect(home.lastChild).toBe(target.element);
   });
 
+  it('stays in a connected host when a later host is outside the document', () => {
+    const home = makeHost();
+    const connected = makeHost();
+    const detached = document.createElement('section');
+    const target = createMovablePortalTarget(home);
+
+    const releaseConnected = target.mountIn(connected);
+    const releaseDetached = target.mountIn(detached);
+    expect(connected.lastChild).toBe(target.element);
+
+    releaseDetached();
+    expect(connected.lastChild).toBe(target.element);
+    releaseConnected();
+    expect(home.lastChild).toBe(target.element);
+  });
+
   it('does not throw when home is detached', () => {
     const home = makeHost();
     const host = makeHost();
