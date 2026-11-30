@@ -39,6 +39,9 @@ export interface OverlayManagerProps<TRegistry extends OverlayRegistry> {
   defaultExitDuration?: number | null;
   /**
    * Global portal target for all overlays. Can be overridden per `open()` call.
+   * `stayVisibleWhenCovered` overlays render into the manager's stay-visible
+   * container instead, which sits here while no `<StayVisibleOverlays />`
+   * hosts it.
    * @default document.body
    */
   portalTarget?: HTMLElement | null;

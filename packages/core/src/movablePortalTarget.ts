@@ -1,18 +1,20 @@
 /**
  * Puts the movable element back where it was. Calling it again does nothing.
+ * @internal
  */
 export type MovablePortalTargetRelease = () => void;
 
 /**
- * A DOM element that can serve as an overlay's `portalTarget` and be moved
+ * A DOM element that can serve as an overlay's portal target and be moved
  * between hosts without remounting what is rendered into it.
+ * @internal
  */
 export interface MovablePortalTarget {
   /**
-   * The element to pass as `portalTarget`. It is the same node for the
-   * lifetime of the target. It is `null` only when the target was created
-   * without a DOM (no `home` and no global `document`, as during server
-   * rendering); `mountIn` then does nothing.
+   * The element to render into. It is the same node for the lifetime of the
+   * target. It is `null` only when the target was created without a DOM (no
+   * `home` and no global `document`, as during server rendering); `mountIn`
+   * then does nothing.
    */
   readonly element: HTMLElement | null;
   /**
@@ -24,21 +26,34 @@ export interface MovablePortalTarget {
    * latest mount moves `element` to the most recent mount that is still
    * active and whose host is still in a document, or back to `home`.
    *
+   * A `host` that is `element` itself or inside it is rejected: nothing moves,
+   * the stack is unchanged and the returned release does nothing.
+   *
    * Uses `moveBefore` when the browser supports it and the move is allowed,
-   * which keeps focus and iframe state; otherwise uses `appendChild`. Either
-   * way, React keeps the state of everything rendered into `element`.
+   * which keeps focus and iframe state; otherwise uses `appendChild` and
+   * focuses again the element inside `element` that had focus before the
+   * move. Either way, React keeps the state of everything rendered into
+   * `element`.
    *
-   * Release before `host` leaves the document when you can, for example from
-   * a ref callback or a layout effect keyed on the host element. A late
-   * release is safe: it does not throw when `host` or `home` is detached.
-   *
-   * Nodes that React later inserts into `host` after the last child are placed
-   * after `element`.
+   * A late release is safe: it does not throw when `host` or `home` is
+   * detached.
    */
   mountIn(host: Element): MovablePortalTargetRelease;
+  /**
+   * Moves `element` to the latest active mount whose host is still in a
+   * document, or to `home` when there is none. Use it after `home` changed.
+   */
+  settle(): void;
 }
 
 type MoveBefore = (node: Node, child: Node | null) => void;
+
+function focusedInside(element: HTMLElement): HTMLElement | null {
+  const active = element.ownerDocument.activeElement;
+  return active && active !== element && element.contains(active)
+    ? (active as HTMLElement)
+    : null;
+}
 
 function moveToEnd(parent: Element, element: HTMLElement): void {
   if (element.parentNode === parent && element.nextSibling === null) return;
@@ -53,63 +68,71 @@ function moveToEnd(parent: Element, element: HTMLElement): void {
       // document); appendChild still moves it.
     }
   }
+  const focused = focusedInside(element);
   parent.appendChild(element);
+  if (
+    focused &&
+    element.contains(focused) &&
+    focused.ownerDocument.activeElement !== focused &&
+    typeof focused.focus === 'function'
+  ) {
+    focused.focus({ preventScroll: true });
+  }
 }
 
 /**
- * Creates a {@link MovablePortalTarget}: a `div` attached to `home` that you
- * pass as an overlay's `portalTarget` and later move into another element.
+ * Creates a {@link MovablePortalTarget}: a `div` attached to `home` that
+ * overlays render into and that later moves into another element.
  *
- * Use it when an open overlay has to become a DOM descendant of a later
- * element, such as a modal dialog, to paint inside that element's stacking
- * context, without changing its `portalTarget` (which would remount it and
- * lose its state).
+ * Without a DOM (server rendering) the target's `element` is `null`. The
+ * element is created by the document of the first `home`, so a `home` in
+ * another document (for example an iframe) works.
  *
- * Without a DOM (server rendering) the target's `element` is `null`, so a
- * module-scope call is safe; the browser bundle creates its own element.
- * The element is created by `home`'s document, so a `home` in another
- * document (for example an iframe) works.
- *
- * @param home Where the element lives when no mount is active.
- * Defaults to the `body` of the document the target was created in, read on
- * each return.
- *
- * @example
- * ```tsx
- * const floatingTarget = createMovablePortalTarget();
- *
- * overlays.open('notes', {
- *   portalTarget: floatingTarget.element,
- *   stayVisibleWhenCovered: true,
- * });
- *
- * // In the component that renders a modal <dialog>:
- * useLayoutEffect(() => {
- *   if (!dialog) return;
- *   return floatingTarget.mountIn(dialog);
- * }, [dialog]);
- * ```
+ * @param home Where the element lives when no mount is active, or a function
+ * returning it, read on each return. Defaults to the `body` of the document
+ * the target was created in.
+ * @internal
  */
-export function createMovablePortalTarget(home?: Element): MovablePortalTarget {
+export function createMovablePortalTarget(
+  home?: Element | (() => Element | null | undefined)
+): MovablePortalTarget {
+  const readHome = typeof home === 'function' ? home : () => home;
+  const initialHome = readHome() ?? undefined;
   const ownerDocument: Document | undefined =
-    home?.ownerDocument ??
+    initialHome?.ownerDocument ??
     (typeof document === 'undefined' ? undefined : document);
 
   if (!ownerDocument) {
-    return { element: null, mountIn: () => () => {} };
+    return { element: null, mountIn: () => () => {}, settle: () => {} };
   }
 
   const element = ownerDocument.createElement('div');
   const mounts: { host: Element }[] = [];
   // Not element.ownerDocument: a mount in another document adopts the element.
-  const getHome = (): Element | null => home ?? ownerDocument.body;
+  const getHome = (): Element | null => readHome() ?? ownerDocument.body;
 
-  const initialHome = getHome();
-  if (initialHome) initialHome.appendChild(element);
+  const settle = () => {
+    for (let i = mounts.length - 1; i >= 0; i -= 1) {
+      const { host } = mounts[i];
+      if (host.isConnected && !element.contains(host)) {
+        moveToEnd(host, element);
+        return;
+      }
+    }
+    const target = getHome();
+    if (target && target !== element && !element.contains(target)) {
+      moveToEnd(target, element);
+    }
+  };
+
+  const firstHome = getHome();
+  if (firstHome) firstHome.appendChild(element);
 
   return {
     element,
+    settle,
     mountIn(host) {
+      if (element.contains(host)) return () => {};
       moveToEnd(host, element);
       const mount = { host };
       mounts.push(mount);
@@ -119,16 +142,7 @@ export function createMovablePortalTarget(home?: Element): MovablePortalTarget {
         if (index === -1) return;
         const wasLatest = index === mounts.length - 1;
         mounts.splice(index, 1);
-        if (!wasLatest) return;
-
-        for (let i = mounts.length - 1; i >= 0; i -= 1) {
-          if (mounts[i].host.isConnected) {
-            moveToEnd(mounts[i].host, element);
-            return;
-          }
-        }
-        const target = getHome();
-        if (target) moveToEnd(target, element);
+        if (wasLatest) settle();
       };
     },
   };

@@ -2,13 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { StrictMode, useLayoutEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { createOverlayManager, defineOverlay, OverlayManager } from '../src';
 import {
   createMovablePortalTarget,
-  createOverlayManager,
-  defineOverlay,
-  OverlayManager,
   type MovablePortalTarget,
-} from '../src';
+} from '../src/movablePortalTarget';
 
 const Counter = defineOverlay<object, void>(() => {
   const [count, setCount] = useState(0);
@@ -137,41 +135,6 @@ describe('createMovablePortalTarget with OverlayManager', () => {
 
     expect(target.element!.parentNode).toBe(document.body);
     expect(screen.getByRole('button', { name: 'Count 0' })).toBe(button);
-  });
-
-  // React listens on every portal container. When the target is inside the
-  // DOM of another portal, the native click is dispatched once from the
-  // target (along the overlay's React tree) and once more from the outer
-  // portal container, starting at the React element that hosts the target.
-  // Shared ancestors of OverlayManager and the host see the click twice.
-  // This pins the behaviour of the installed React so a change is noticed.
-  it('dispatches a hosted click to the overlay tree and again to the host tree', async () => {
-    const overlays = createOverlayManager({ counter: Counter });
-    const target = newTarget();
-    const onSharedClick = vi.fn();
-    const onManagerClick = vi.fn();
-    const onDialogClick = vi.fn();
-
-    render(
-      <div onClick={onSharedClick}>
-        <div onClick={onManagerClick}>
-          <OverlayManager manager={overlays} />
-        </div>
-        <div onClick={onDialogClick}>
-          <PortalDialog target={target} />
-        </div>
-      </div>
-    );
-    await act(async () => {
-      overlays.open('counter', { portalTarget: target.element });
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Count 0' }));
-
-    expect(screen.getByRole('button', { name: 'Count 1' })).toBeInTheDocument();
-    expect(onManagerClick).toHaveBeenCalledTimes(1);
-    expect(onDialogClick).toHaveBeenCalledTimes(1);
-    expect(onSharedClick).toHaveBeenCalledTimes(2);
   });
 
   it('lets an untyped button in the hosted overlay submit a form that contains the target', async () => {

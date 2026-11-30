@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createMovablePortalTarget } from '../src';
+import { createMovablePortalTarget } from '../src/movablePortalTarget';
 
 const created: HTMLElement[] = [];
 
@@ -210,20 +210,101 @@ describe('createMovablePortalTarget', () => {
     expect(document.body.lastChild).toBe(target.element);
   });
 
-  it('ignores a mount that the DOM rejects', () => {
+  it('rejects a mount into the element itself or its descendant', () => {
     const home = makeHost();
     const hostA = makeHost();
     const hostB = makeHost();
     const target = createMovablePortalTarget(home);
+    const inner = target.element!.appendChild(document.createElement('div'));
 
     const releaseA = target.mountIn(hostA);
-    expect(() => target.mountIn(target.element!)).toThrow();
+    const releaseSelf = target.mountIn(target.element!);
+    const releaseInner = target.mountIn(inner);
+    expect(hostA.lastChild).toBe(target.element);
+    releaseInner();
+    releaseSelf();
+    expect(hostA.lastChild).toBe(target.element);
+
     releaseA();
     expect(home.lastChild).toBe(target.element);
 
     const releaseB = target.mountIn(hostB);
+    expect(hostB.lastChild).toBe(target.element);
     expect(() => releaseB()).not.toThrow();
     expect(home.lastChild).toBe(target.element);
+  });
+
+  it('reads a home function on each return', () => {
+    const homeA = makeHost();
+    const homeB = makeHost();
+    const host = makeHost();
+    let home: Element = homeA;
+    const target = createMovablePortalTarget(() => home);
+    expect(homeA.lastChild).toBe(target.element);
+
+    const release = target.mountIn(host);
+    home = homeB;
+    release();
+    expect(homeB.lastChild).toBe(target.element);
+  });
+
+  it('settles at the current home only when no host holds the element', () => {
+    const homeA = makeHost();
+    const homeB = makeHost();
+    const host = makeHost();
+    let home: Element = homeA;
+    const target = createMovablePortalTarget(() => home);
+
+    home = homeB;
+    target.settle();
+    expect(homeB.lastChild).toBe(target.element);
+
+    const release = target.mountIn(host);
+    home = homeA;
+    target.settle();
+    expect(host.lastChild).toBe(target.element);
+    release();
+    expect(homeA.lastChild).toBe(target.element);
+  });
+
+  it('focuses again the element that had focus when appendChild moved it', () => {
+    const host = makeHost();
+    const target = createMovablePortalTarget();
+    created.push(target.element!);
+    const input = target.element!.appendChild(document.createElement('input'));
+    input.focus();
+    expect(document.activeElement).toBe(input);
+    const focus = vi.spyOn(input, 'focus');
+
+    const release = target.mountIn(host);
+    expect(host.lastChild).toBe(target.element);
+    expect(document.activeElement).toBe(input);
+
+    release();
+    expect(document.body.lastChild).toBe(target.element);
+    expect(document.activeElement).toBe(input);
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+
+  it('does not refocus after a moveBefore move', () => {
+    Object.defineProperty(Element.prototype, 'moveBefore', {
+      value(this: Element, node: Node, child: Node | null) {
+        this.insertBefore(node, child);
+      },
+      configurable: true,
+      writable: true,
+    });
+    const host = makeHost();
+    const target = createMovablePortalTarget();
+    created.push(target.element!);
+    const input = target.element!.appendChild(document.createElement('input'));
+    input.focus();
+    const focus = vi.spyOn(input, 'focus');
+
+    target.mountIn(host);
+
+    expect(host.lastChild).toBe(target.element);
+    expect(focus).not.toHaveBeenCalled();
   });
 
   it('has no element and a no-op mountIn without a DOM', () => {
