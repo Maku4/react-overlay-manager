@@ -26,6 +26,7 @@ A type-safe overlay system for React 18 and 19 with optional DevTools.
 - [TypeScript guide](#typescript-guide)
   - [`PromiseWithId`](#promisewithid)
   - [Results and cancellation](#results-and-cancellation)
+  - [Upgrading from 0.5](#upgrading-from-05)
   - [Upgrading from 0.4](#upgrading-from-04)
   - [Compile-time errors for wrong props](#compile-time-errors-for-wrong-props)
 - [Advanced patterns](#advanced-patterns)
@@ -224,13 +225,13 @@ The manager passes these props to every overlay component.
 
 ### `<OverlayManager />` props
 
-| Prop                  | Type                           | Default                       | Purpose                                                                                                       |
-| :-------------------- | :----------------------------- | :---------------------------- | :------------------------------------------------------------------------------------------------------------ |
-| `manager`             | `OverlayManagerCore`           | Required                      | The manager from `createOverlayManager`, or the shared `overlays`.                                            |
-| `zIndexBase`          | `number`                       | `100`                         | `z-index` of the first overlay container. Each later overlay uses `zIndexBase + index`.                       |
-| `defaultExitDuration` | `number` \| `null`             | `undefined`                   | Fallback exit timer in milliseconds. `0` removes immediately. `null` disables the timer.                      |
-| `portalTarget`        | `HTMLElement` \| `null`        | `document.body` on the client | Default portal element for overlays opened after this value is applied. `open()` can override it per overlay. |
-| `stackingBehavior`    | `'stack'` \| `'hide-previous'` | `'hide-previous'`             | Default stacking mode. `open()` can override it per overlay.                                                  |
+| Prop                  | Type                           | Default                       | Purpose                                                                                                                                                                         |
+| :-------------------- | :----------------------------- | :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `manager`             | `OverlayManagerCore`           | Required                      | The manager from `createOverlayManager`, or the shared `overlays`.                                                                                                              |
+| `zIndexBase`          | `number`                       | `100`                         | Starting `z-index` for overlay containers. Each container gets `zIndexBase` plus the number of visible or closing overlays below it in the stack. Hidden overlays take no step. |
+| `defaultExitDuration` | `number` \| `null`             | `undefined`                   | Fallback exit timer in milliseconds. `0` removes immediately. `null` disables the timer.                                                                                        |
+| `portalTarget`        | `HTMLElement` \| `null`        | `document.body` on the client | Default portal element for overlays opened after this value is applied. `open()` can override it per overlay.                                                                   |
+| `stackingBehavior`    | `'stack'` \| `'hide-previous'` | `'hide-previous'`             | Default stacking mode. `open()` can override it per overlay.                                                                                                                    |
 
 `<OverlayManager>` renders nothing on the server and on the first client render. Overlays appear after it mounts.
 
@@ -376,7 +377,9 @@ overlayManager.open(FloatingPanel, {
 overlayManager.open('preview', { src: '/report.pdf' });
 ```
 
-The manager gives each container `zIndexBase + index` in open order, so a later overlay is drawn above an earlier kept one unless the kept overlay has its own `portalTarget` layer. That layer must be a direct child of `<body>`, or of an element without its own stacking context, with a `z-index` higher than `zIndexBase` plus the number of overlays you expect to stack. If the layer element is missing, `portalTarget` is `null` and nothing renders for that overlay.
+Each container gets `zIndexBase` plus the number of visible or closing overlays below it in the stack. Hidden overlays take no step, and a closing overlay keeps its step until its exit finishes. With the default `'hide-previous'`, the single visible overlay sits at `zIndexBase` however deep the stack is. With `'stack'` or `keepVisible`, visible overlays get increasing values in open order, so a later overlay is drawn above an earlier kept one unless the kept overlay has its own `portalTarget` layer. A container's `z-index` can change while it is open when an overlay below it is hidden, shown or removed.
+
+A `portalTarget` layer for a kept overlay must be a direct child of `<body>`, or of an element without its own stacking context, with a `z-index` higher than `zIndexBase` plus the number of overlays you expect to be visible or closing at once. If the layer element is missing, `portalTarget` is `null` and nothing renders for that overlay.
 
 An inline popup inside a later overlay belongs to that overlay's stacking context, so it cannot be drawn between that overlay and a panel layered above it. Render such popups in a layer above the panel, or move the panel's layer element into the later overlay while it is open.
 
@@ -524,6 +527,20 @@ else discard();
 ```
 
 Inside an overlay, the injected `close` only accepts that overlay's result type. Outside an overlay, `getInstancesByKey(key)` returns instances whose `close` checks the result type of that registry entry. `getInstance(id)` is typed for any overlay in the manager, because an ID does not record which overlay it belongs to. In a registry with different result types, its `close` accepts the result type of any entry. Prefer the injected `close` or `getInstancesByKey(key)` when the result value matters.
+
+### Upgrading from 0.5
+
+In 0.6, two new `open()` options are reserved, `OverlayInstance` has two new required fields, stacking and exit edge cases are stricter and hidden overlays no longer take a `z-index` step.
+
+Check these changes when upgrading:
+
+- Rename any overlay component prop named `keepVisible` or `containerPointerEvents`. Both names are now reserved `open()` options. Calls still compile when the types match, but the value no longer reaches the component.
+- Add `keepVisible` and `containerPointerEvents` to hand-written `OverlayInstance` objects, such as typed test fixtures and mocks.
+- Closing an overlay now restores the overlay it covered with `'hide-previous'` instead of whichever non-closing overlay is on top of the stack. An overlay hidden with `hide()` no longer reappears when an overlay above it closes. Call `show()` when you want it back.
+- `show()` and `hide()` now do nothing on a closing overlay. Reopen its ID with `open()` instead.
+- `onExitComplete()` now does nothing until the overlay is closing, so an animation callback from a hidden overlay no longer removes it.
+- `closeAll()` closes the overlays from the bottom up and no longer emits intermediate `SHOW` events.
+- Hidden overlays no longer take a `z-index` step. Each container gets `zIndexBase` plus the number of visible or closing overlays below it in the stack, and that value can change while it is open when an overlay below it is hidden, shown or removed. With the default `'hide-previous'`, the single visible overlay stays at `zIndexBase` however deep the stack is. If you relied on a deep stack getting a higher `z-index`, raise `zIndexBase` or use a dedicated `portalTarget` layer.
 
 ### Upgrading from 0.4
 
